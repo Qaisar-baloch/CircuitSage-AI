@@ -24,8 +24,12 @@ function App(){
  const googleButton=useRef()
  E(()=>{if(page!=='Account'||!catalog?.google||account||reset)return
  let valid=true
- function init(){if(!valid||!googleButton.current)return
- window.google.accounts.id.initialize({client_id:catalog.google,callback:r=>{if(valid&&(!locked||confirm('Signing in clears this guest case. Continue?')))perform(async()=>{await api('member/identity/google',{credential:r.credential,pro});location.reload()})}})
+ async function init(){if(!valid||!googleButton.current)return
+ const challenge=await api('member/identity/challenge',{}).catch(()=>null)
+ if(!valid||!googleButton.current)return
+ if(!challenge){X('Google sign-in unavailable. Reopen Account to retry.');return}
+ googleButton.current.replaceChildren()
+ window.google.accounts.id.initialize({client_id:catalog.google,nonce:challenge.nonce,callback:r=>{if(valid&&(!locked||confirm('Signing in clears this guest case. Continue?')))perform(async()=>{await api('member/identity/google',{credential:r.credential,pro});location.reload()})}})
  window.google.accounts.id.renderButton(googleButton.current,{theme:'outline',size:'large'})}
  if(window.google?.accounts)init()
  else{let script=document.createElement('script');script.src='https://accounts.google.com/gsi/client';script.onload=init;document.head.appendChild(script)}

@@ -164,17 +164,28 @@ class Google(BaseModel):
     credential:str=Field(max_length=8192)
     pro:bool=False
 
+@router.post("/identity/challenge")
+def challenge(req:Request,response:Response):
+    if not google_id:raise HTTPException(503,"Google sign-in is not configured.")
+    nonce=secrets.token_urlsafe(32)
+    response.set_cookie("cs_google",nonce,max_age=600,httponly=True,secure=hosted or req.url.scheme=="https",samesite="strict",path="/api/member/identity")
+    return {"nonce":nonce}
+
 @router.post("/identity/google")
 def google(x:Google,req:Request,response:Response):
     if not google_id:raise HTTPException(503,"Google sign-in is not configured.")
+    nonce=req.cookies.get("cs_google","")
+    if len(nonce)!=43:raise HTTPException(401,"Reopen Account and try again.")
     from google.oauth2.id_token import verify_oauth2_token
     from google.auth.transport.requests import Request as GoogleRequest
     try:
         info=verify_oauth2_token(x.credential,GoogleRequest(),google_id)
+        if not secrets.compare_digest(info.get("nonce",""),nonce):raise ValueError
         if info.get("email_verified") is not True or not info.get("sub"):raise ValueError
         name="google:"+hashlib.sha256(info["sub"].encode()).hexdigest()[:32]
     except Exception:
         raise HTTPException(401,"Google verification failed.") from None
     with database() as run:
+        response.delete_cookie("cs_google",path="/api/member/identity")
         run("INSERT INTO members VALUES(?,?,?,?) ON CONFLICT(name) DO NOTHING",(name,"","",int(x.pro)))
         return issue(req,response,run,name)

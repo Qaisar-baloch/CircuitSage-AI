@@ -69,10 +69,15 @@ class Accounts(unittest.TestCase):
  @patch.object(accounts,'google_id','test-client')
  @patch('google.oauth2.id_token.verify_oauth2_token')
  def test_google(self,verify):
-    verify.return_value={'email_verified':False,'sub':'123'}
     endpoint='/api/member/identity/google'
+    nonce=self.a.post('/api/member/identity/challenge',json={}).json()['nonce']
+    verify.return_value={'email_verified':False,'sub':'123','nonce':nonce}
     self.assertEqual(self.a.post(endpoint,json={'credential':'fake'}).status_code,401)
     verify.return_value={'email_verified':True,'sub':'123'}
+    self.assertEqual(self.a.post(endpoint,json={'credential':'fake'}).status_code,401)
+    verify.return_value['nonce']=nonce
+    self.assertEqual(self.b.post(endpoint,json={'credential':'fake'}).status_code,401)
     self.assertEqual(self.a.post(endpoint,json={'credential':'fake'}).status_code,200)
     self.assertEqual(verify.call_args.args[2],'test-client')
     self.assertTrue(self.a.get('/api/member/me').json()['name'].startswith('google:'))
+    self.assertEqual(self.a.post(endpoint,json={'credential':'fake'}).status_code,401)
