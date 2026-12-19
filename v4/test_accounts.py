@@ -37,3 +37,40 @@ class Accounts(unittest.TestCase):
         self.assertEqual(self.a.get("/api/history").status_code,403)
         cookie=self.a.post("/api/member/auth/register",json=self.data).headers["set-cookie"]
         for flag in ["HttpOnly","Secure","SameSite=strict"]:self.assertIn(flag,cookie)
+
+ def test_reset(self):
+    a=self.a
+    a.post('/api/member/auth/register',json=self.data)
+    code=a.post('/api/member/backup/code').json()['code']
+    new={**self.data,'code':code,'password':secrets.token_urlsafe(24)}
+    self.assertEqual(a.post('/api/member/backup/reset',json=new).status_code,200)
+    self.assertIsNone(a.get('/api/member/me').json())
+    self.assertEqual(a.post('/api/member/backup/reset',json=new).status_code,400)
+    self.assertEqual(a.post('/api/member/auth/login',json=self.data).status_code,401)
+    self.assertEqual(a.post('/api/member/auth/login',json=new).status_code,200)
+
+ @patch.object(accounts,'ai_key','test-only-secret')
+ @patch('circuitsage.consult.complete',return_value='{"decision":"ask","text":"Which mode was active?"}')
+ def test_managed(self,stub):
+    a=self.a
+    data=dict(device='Fan',messages=['Stopped'],replies=[],online=True)
+    self.assertEqual(a.post('/api/turn',json=data).status_code,401)
+    a.post('/api/member/auth/register',json=self.data)
+    for i in range(6):
+        result=a.post('/api/turn',json=data)
+        self.assertEqual(result.status_code,200)
+        self.assertNotIn('test-only-secret',result.text)
+    self.assertEqual(stub.call_args.args[0],'test-only-secret')
+    self.assertEqual(a.post('/api/turn',json=data).status_code,429)
+    self.assertNotIn('test-only-secret',a.get('/api/catalog').text)
+
+ @patch.object(accounts,'google_id','test-client')
+ @patch('google.oauth2.id_token.verify_oauth2_token')
+ def test_google(self,verify):
+    verify.return_value={'email_verified':False,'sub':'123'}
+    endpoint='/api/member/identity/google'
+    self.assertEqual(self.a.post(endpoint,json={'credential':'fake'}).status_code,401)
+    verify.return_value={'email_verified':True,'sub':'123'}
+    self.assertEqual(self.a.post(endpoint,json={'credential':'fake'}).status_code,200)
+    self.assertEqual(verify.call_args.args[2],'test-client')
+    self.assertTrue(self.a.get('/api/member/me').json()['name'].startswith('google:'))

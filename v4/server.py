@@ -37,7 +37,7 @@ class Turn(BaseModel):
 
 @app.get("/api/catalog")
 def catalog():
-    return dict(hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
+    return dict(ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
 
 @app.post("/api/vision")
 def vision(x_groq:str=Header()):
@@ -57,7 +57,9 @@ def connect(x_groq:str=Header()):
         raise HTTPException(400,str(exc))
 
 @app.post("/api/turn")
-def turn(t:Turn,x_groq:str=Header("")):
+def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
+    if req and t.online and (accounts.hosted or not x_groq):
+        x_groq=accounts.charge(req)
     if len(t.messages)!=len(t.replies)+1 or any(len(m)>1800 for m in t.messages+t.replies):
         raise HTTPException(400,"Review conversation length.")
     if t.photo and not (t.online and t.consent and x_groq):
@@ -203,10 +205,14 @@ async def protect(req,call_next):
     path=req.url.path
     if path.startswith("/api/member/") and req.method!="GET" and req.headers.get("x-cs-client")!="studio":
         return JSONResponse({"detail":"Invalid origin"},403)
+    if accounts.hosted and path in ("/api/connect","/api/vision"):
+        return JSONResponse({"detail":"Use managed AI."},403)
     if accounts.hosted and path.startswith("/api/"):
         if path.startswith(("/api/history","/api/workspace","/api/report/save")):
             return JSONResponse({"detail":"Sign in to save."},403)
-        if int(req.headers.get("content-length") or 0)>22000000:
+        if req.method=="POST" and not req.headers.get("content-length","").isdigit():
+            return JSONResponse({"detail":"Size required"},411)
+        if int(req.headers.get("content-length") or 0)>(22000000 if path=="/api/manual" else 7500000 if path=="/api/turn" else 350000):
             return JSONResponse({"detail":"File too large"},413)
     response=await call_next(req)
     response.headers["Cache-Control"]="no-store"
