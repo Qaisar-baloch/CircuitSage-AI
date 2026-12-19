@@ -4,7 +4,7 @@ from circuitsage.consult import respond,hazard,STOP,GROUPS
 from circuitsage.languages import TEXT
 from v4.triage import microwave, safety, yesno, ODOR, HEAT, LEVEL, QUESTIONS
 
-def interview(t,key,photo):
+def interview(t,key,photo,ref=None):
     m=t.messages
     context=(t.device+" "+" ".join(m)).lower()
     if hazard(context) or re.search("burning smell|jalne ki boo|jalnay|badboo|jalne|jalne ki bu|chingaari|jal raha|bohot garam|jalnay|burnt|jal gaya|چنگاری",context):
@@ -40,6 +40,20 @@ def interview(t,key,photo):
     dark=bool(observations and yesno(observations[0]) is False)
     from v4.memory import topic,extract,brief
     known=extract(m[0])
+    conflict=False
+    for msg in m[1:]:
+        update=extract(msg)
+        if "power" in update and "power" in known and update["power"]!=known["power"]:
+            conflict=True
+        known.update(update)
+    if conflict and not any(q.startswith(("Two display","Display ke do","ڈسپلے کی دو")) for q in t.replies):
+        return say("Two display states were reported. Was the display lit when the fault occurred?",
+                   "Display ke do alag jawab mile. Maslay ke waqt display jal rahi thi?",
+                   "ڈسپلے کی دو حالتیں درج ہوئیں۔ خرابی کے وقت ڈسپلے روشن تھا؟"),"Clarification",False
+    if t.model:known["model"]=t.model
+    if not board and not cold and "power" in known:
+        lit=known["power"]=="Yes"
+        dark=not lit
     if t.replies and topic(t.replies[-1]) in ("odor","heat") and yesno(m[-1]) is not False and t.replies[-1] not in QUESTIONS["heat"]:
         return TEXT[t.language][0] if t.language in TEXT else STOP,"Safety",True
     if len(m)>1 and not photo and m[-1].strip().casefold()==m[0].strip().casefold() and topic(t.replies[-1])=="power":
@@ -82,7 +96,11 @@ def interview(t,key,photo):
     if micro and plan[2] and not photo and len(m)>=14:return plan
     if key:
         try:
-            a,s,d=respond(t.device+" | Reported observations: "+str(brief(m,t.replies))+(" Previous visit (historical only): "+t.prior if t.prior else ""),m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
+            memory=" | ".join(f"{k[:40]}={v[:65]}" for k,v in brief(m,t.replies).items())
+            summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
+                     +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
+                     +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
+            a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
             if s.startswith("Groq") and not d and not photo and (len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
                 if micro:return plan
                 s="Repeated"
@@ -99,9 +117,11 @@ def interview(t,key,photo):
         qs.insert(0,say(*QUESTIONS["visit"]))
     if len(m)<15:
         for question in qs:
-            if question not in t.replies:
+            if question not in t.replies and not (topic(question) and (topic(question) in known or topic(question) in map(topic,t.replies))):
                 return question,"Local interview",False
     second_answer=observations[1] if len(observations)>1 else ""
+    if monitor and lit:
+        second_answer=next((v for q,v in zip(t.replies,m[1:]) if topic(q)=="menu"),second_answer)
     yes=yesno(second_answer) is True
     if board and "download" in second_answer.lower():
         area=say("Download mode was reported. Boot configuration is more relevant than total power loss.","Download mode report hua. Power loss se zyada boot configuration ka imkaan hai.","بوٹ کی ترتیب کا مسئلہ ممکن ہے۔")

@@ -16,6 +16,24 @@ async function api(url,data,headers={},method=data?'POST':'GET'){
  return r.headers.get('Content-Type').includes('json')?r.json():r.blob()
 }
 function file64(f){return new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})}
+function Explorer({parts,attach,sources,disabled}){
+ const [query,search]=S(''),[selected,pick]=S([])
+ const matches=parts.filter(p=>[p.id,p.family,p.role,p.spec].join(' ').toLowerCase().includes(query.trim().toLowerCase()))
+ const [expanded,expand]=S(false)
+ const shown=selected.length===2?selected:expanded?matches:matches.slice(0,4)
+ return <div className="panel library"><div className="line"><small>LOCAL LIBRARY · TEXAS INSTRUMENTS</small><b>{parts.length} parts</b></div>
+ <h2>Component explorer</h2>
+ {disabled&&<p>To attach a reference, open an active Assistant case without a safety stop.</p>}
+ <label>Part number or function<input type="search" placeholder="LM2596, timer, power…" value={query} onChange={e=>search(e.target.value)}/></label>
+ <div className="partTags">{selected.map(p=><button key={p.id} onClick={()=>pick(selected.filter(x=>x!==p))}>{p.id} ×</button>)}{selected.length===2?<button onClick={()=>pick([])}>Clear comparison</button>:<span>{matches.length} matches · Select two to compare</span>}</div>
+ {!shown.length&&<p>No match. Check the marking and package suffix in the original datasheet.</p>}
+ <div className="partGrid">{shown.map(p=><div className="partCard" key={p.id}><small>{p.family}</small><h3>{p.id}</h3><b>{p.role}</b><p>{p.spec}</p><p>Review · {p.review}</p>
+ <a href={p.url} target="_blank" rel="noreferrer">TI datasheet & pinout ↗</a>
+ <div className="partTags">{selected.length<2&&<button aria-pressed={selected.includes(p)} onClick={()=>pick(selected.includes(p)?selected.filter(x=>x!==p):[...selected,p])}>{selected.includes(p)?'Selected':'Compare'}</button>}
+ <button className="primary" disabled={disabled||sources.includes(p.url+'\n')} onClick={()=>attach(p)}>{sources.includes(p.url+'\n')?'Added':'Add to case'}</button></div></div>)}</div>
+ {selected.length<2&&matches.length>4&&<button onClick={()=>expand(!expanded)}>{expanded?'Show fewer':'Show all '+matches.length+' parts'}</button>}
+ <p>Reference only. Confirm the full marking, package, pinout and ratings. Comparison does not establish interchangeability.</p></div>
+}
 function App(){
  const drawer=useRef(null)
  const [compact,Compact]=S(()=>window.matchMedia('(max-width:1050px)').matches)
@@ -50,7 +68,7 @@ function App(){
  function refresh(k){return api('workspace',null,{'X-Vault':k}).then(rows=>{const user=rows.find(x=>x.id==='profile')?.body;Profile(user);Cases(rows.filter(x=>x.id!=='profile'));if(user&&!log.length&&page!=='History')R(user.pro)})}
 
  function persist(entries,extra={}){return api('workspace',{id,body:{group,device,model,pro,quick,lang,log:entries,prices,used,outcome,offset,sources,demo,date:new Date().toLocaleDateString(),...extra}},vault)}
- function resume(row){fresh();const x=row.body;Id(row.id);G(x.group);V(x.device);M(x.model);R(x.pro);Q(x.quick);L(x.lang);T(x.log);U(x.prices);Used(x.used);O(x.outcome);Z(x.sources);Y(x.demo);Offset(x.offset)}
+ function resume(row){fresh();const x=row.body;Id(row.id);G(x.group);V(x.device);M(x.model);R(x.pro);Q(x.quick);L(x.lang);T(x.log);U(x.prices);Used(x.used);O(x.outcome);Z(x.sources||'');Y(x.demo);Offset(x.offset)}
  const upload=useRef(),bottom=useRef()
  const vault={'X-Vault':token},auth={'X-Account':account?.name||''},last=log.at(-1),done=active.at(-1)?.done,online=!!(account&&catalog?.ai&&ai)&&!demo
  const values=prices.map(x=>x===''?null:Number(x)),[qty,part,labor,fees,repl]=values
@@ -79,7 +97,8 @@ function App(){
  })
  }
  function report(kind){perform(async()=>{
- const data={device:device==='Auto'?group:device,model,mode:pro?'Professional':'Consumer',used:usedCost,prices:values,log:active.map(x=>[x.msg,x.answer]),sources,outcome,demo}
+ const docs=[...new Set(active.filter(x=>x.reference).map(x=>x.reference.scope+' · '+x.reference.title+' '+x.reference.url))]
+ const data={device:device==='Auto'?group:device,model,mode:pro?'Professional':'Consumer',used:usedCost,prices:values,log:active.map(x=>[x.msg,x.answer]),sources:[sources,...docs].filter(Boolean).join('\n'),outcome,demo}
  const res=await api('report/'+kind,data,vault)
  if(kind==='save'){if(profile)await persist(log);Save(true);return}
  const a=document.createElement('a');a.href=URL.createObjectURL(res);a.download='CircuitSage-Passport.'+kind;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
@@ -89,6 +108,7 @@ function App(){
  let rec=new Speech();rec.lang=lang==='English'?'en-PK':'ur-PK';rec.onresult=e=>I(e.results[0][0].transcript);rec.onerror=()=>X('Voice unavailable. Type instead.');rec.start()}
  if(!catalog)return <p>{err||'Opening CircuitSage…'}</p>
  const select=(label,value,opts,set,disabled=false)=><label>{label}<select aria-label={label} disabled={disabled||busy} value={value} onChange={e=>set(e.target.value)}>{opts.map(o=><option key={o}>{o}</option>)}</select></label>
+ const partNotes=sources.split('\n').filter(x=>x.startsWith('TI · ')).map(x=>x+'\n').join('')
  const label=n=>n==='Account'&&!account?'Sign in':n
  const brand=<div className="brand"><Activity/>CircuitSage</div>
  const navigation=<aside aria-label="Main navigation">
@@ -96,7 +116,7 @@ function App(){
  <button className="new" disabled={busy} onClick={()=>{drawer.current?.close();fresh()}}><Plus/>New case</button>
  <small>{profile?'AUTO-SAVE ON':'GUEST'}</small>
  {menus.map(([n,Icon])=><button key={n} aria-current={page===n?'page':undefined} className={page===n?'active':''} onClick={()=>{drawer.current?.close();P(n);X('')}}><Icon/>{label(n)}</button>)}
- <footer><small>PAKISTAN PILOT · 4.6</small><div className="navStatus"><i className={online?'on':''}/>{online?'AI enabled':'Local guide'}</div></footer></aside>
+ <footer><small>PAKISTAN PILOT · 4.8</small><div className="navStatus"><i className={online?'on':''}/>{online?'AI enabled':'Local guide'}</div></footer></aside>
  return <div className={dark?'shell dark':'shell'}>
  {compact?<><div className="mobileBar"><button aria-label="Open menu" aria-haspopup="dialog" aria-controls="navigation" onClick={()=>drawer.current.showModal()}><Menu/></button>{brand}<button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button></div>
  <dialog id="navigation" ref={drawer} aria-label="CircuitSage menu" onClick={e=>{if(e.target===e.currentTarget)drawer.current.close()}}>{navigation}</dialog></>:navigation}
@@ -107,8 +127,12 @@ function App(){
  {page==='Assistant'&&<>
  {!locked?<><div className="hero"><div><small>CIRCUITSAGE &nbsp; / &nbsp; REPAIR STUDIO</small><h1>{lang==='English'?'What needs fixing?':lang==='اردو'?'کیا مسئلہ ہے؟':'Kya masla hai?'}</h1><p>{pro?'Trace symptoms, compare evidence and prepare a service note.':'Describe the device and what changed. We’ll ask one question at a time.'}</p></div><svg className="scope" viewBox="0 0 220 160" aria-hidden="true"><g fill="none" stroke="#88efce"><circle cx="110" cy="80" r="67" opacity=".3"/><circle cx="110" cy="80" r="52" strokeDasharray="2 6"/><path d="M0 81H59L77 61L94 111L116 27L135 96L150 81H220" strokeWidth="3" strokeLinejoin="round"/><circle cx="116" cy="27" r="6" fill="#103753"/><path d="M110 0V160M0 80H220" opacity=".2"/></g></svg></div>
  <div className="line"><b>Explore a sample case</b><small>SIMULATED · OFFLINE</small></div><div className="examples">{examples.map(e=>{const Icon=e[3];return <button key={e[0]} disabled={busy} onClick={()=>send(e)}><Icon/><strong>{e[2]}</strong><span>{e[0]} <ChevronRight/></span></button>})}</div></>:<div className="line"><b>{device==='Auto'?'Diagnosis':device}</b><small>{demo?'SIMULATED · ':''}{done?'REVIEW':'V4.4 · '+last.stage+' · '+active.length+''}</small></div>}
- {locked&&<div className="panel"><div className="line"><b>{done?'Review':last.stage||'Interview'}</b><small>{online?'AI enabled · '+last.source:'Local only · '+last.source}</small></div><progress max="3" value={done?3:active.length>1?2:1}/><p>{online?'Local safety checks stay active. Each reply shows its source.':'Groq is off. Open Connection to enable AI chat and optional photos.'}</p></div>}
+ {locked&&<div className="panel"><div className="line"><b>{done?'Review':last.stage||'Interview'}</b><small>{online?'AI enabled · '+last.source:'Local only · '+last.source}</small></div><progress max="3" value={done?3:active.length>1?2:1}/><p>{online?'Local safety checks stay active. Each reply shows its source.':'Groq is off. Open AI settings to enable AI chat and optional photos.'}</p></div>}
  {log.map((t,i)=><article key={i}>{t.visit&&<h3>Follow-up · {t.visit}</h3>}<p className="me" dir="auto">{t.msg}</p><div className="answer"><Activity/><div><small>{t.source}</small><p dir="auto">{t.answer}</p></div></div></article>)}
+ {!!active.length&&!last.source?.startsWith('Safety')&&<div className="panel evidenceBox">
+ {last.reference&&/^https:\/\/(www\.samsung\.com|www\.ti\.com|docs\.espressif\.com|docs\.arduino\.cc|www\.raspberrypi\.com|www\.documents\.philips\.com|dl\.dell\.com)\//.test(last.reference.url)?<><small>{last.reference.scope}</small><h3><a target="_blank" rel="noreferrer" href={last.reference.url}>{last.reference.title} ↗</a></h3><p>{last.reference.note}</p></>:<small>{lang==='Roman Urdu'?'Exact manual ka match nahi mila':'No matching manufacturer reference'}</small>}
+ {pro&&last.technical&&<><small>TECHNICIAN REVIEW · UNCONFIRMED</small><h3>{last.technical[0]}</h3><p>{last.technical[1]}</p></>}
+ {Object.keys(last.facts||{}).length>0&&<details><summary>Case memory · {Object.keys(last.facts).length} observations</summary>{Object.entries(last.facts).map(([k,v])=><p key={k}><b>{k}</b> · {v}</p>)}</details>}</div>}
  {busy&&<p>Reviewing…</p>}<div ref={bottom}/>
  {!done?<div className="composer">{last?.quickReply&&<div className="line">{(lang==='Roman Urdu'?['Haan','Nahi','Pata nahi']:lang==='English'?['Yes','No','Unsure']:['ہاں','نہیں','معلوم نہیں']).map(x=><button key={x} disabled={busy||!!input} onClick={()=>send(null,x)}>{x}</button>)}</div>}<textarea aria-label="Message" value={input} maxLength={600} onChange={e=>I(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={locked?'Your answer…':'Mera microwave on nahi ho raha…'} dir="auto"/>
  {photo&&<label><input type="checkbox" checked={consent} onChange={e=>K(e.target.checked)}/> Send {photo.name} to Groq <button onClick={()=>F(null)}>Remove</button></label>}
@@ -123,6 +147,7 @@ function App(){
  {active.length>1&&!saved&&last.source!=='Safety'&&<button disabled={busy} onClick={()=>{I(last.msg);T(log.slice(0,-1))}}>Edit last answer</button>}
  </>}
 {page==='Workshop'&&<><h1>Workshop</h1><p>{target} · Same case as Assistant</p>
+ {catalog.parts&&<Explorer parts={catalog.parts} disabled={!active.length||saved||busy||last?.source?.startsWith('Safety')} sources={sources} attach={p=>perform(async()=>{const next=sources+'\nTI · '+p.id+' · '+p.role+' '+p.url+'\n';if(profile)await persist(log,{sources:next});Z(next)})}/>}
 <div className="panel"><h2>Repair or replace?</h2><p>{demo?'Simulated quote':'Your prices'} · PKR · Leave unknown costs blank</p><div className="grid2">{['Quantity','Part price','Labour','Fees','New device'].map((l,i)=><label key={l}>{l}<input type="number" min={i?0:1} value={prices[i]} disabled={saved} onChange={e=>U(prices.map((x,j)=>j===i?e.target.value:x))}/></label>)}</div>
 <label>Used / refurbished · PKR<input type="number" min="0" value={used} disabled={saved} onChange={e=>Used(e.target.value)}/></label>
 {[['Repair',total],['Used',usedCost],['New',repl]].map(([label,v])=><div key={label}><p>{label} · {money(v)}</p>{v!=null&&<progress value={v} max={Math.max(total,repl,usedCost,1)}/>}</div>)}
@@ -130,8 +155,8 @@ function App(){
 <p>Pehle technician se service ka poochhein. Agar mumkin na ho to tested purana device aur exchange ki final qeemat lein.</p>
 {profile&&locked&&<button disabled={busy} onClick={()=>perform(async()=>{await persist(log);X('Quote saved to case')})}>Save quote to case</button>}</div>
 <div className="panel"><h2>Model evidence</h2><p>Enter the exact model in Case details. Match a PDF for any device. Built-in links cover five reference models.</p>
-<input type="file" accept=".pdf" onChange={e=>{W(e.target.files[0]);Z('')}}/><input placeholder="Search manual for…" value={query} onChange={e=>N(e.target.value)}/>
-<button className="primary" disabled={!manual||!query||!model||busy||saved} onClick={()=>perform(async()=>{if(manual.size>15728640)throw Error('Use a PDF under 15 MB');const r=await api('manual',{data:await file64(manual),model,query});Z(r.mode+' · '+r.hash.slice(0,12)+'\n'+(r.hits.join('\n')||'No relevant passages'))})}>Search PDF</button><p>{sources}</p>
+<input type="file" accept=".pdf" onChange={e=>{W(e.target.files[0]);Z(partNotes)}}/><input placeholder="Search manual for…" value={query} onChange={e=>N(e.target.value)}/>
+<button className="primary" disabled={!manual||!query||!model||busy||saved} onClick={()=>perform(async()=>{if(manual.size>15728640)throw Error('Use a PDF under 15 MB');const r=await api('manual',{data:await file64(manual),model,query});Z(partNotes+r.mode+' · '+r.hash.slice(0,12)+'\n'+(r.hits.join('\n')||'No relevant passages'))})}>Search PDF</button><p style={{overflowWrap:"anywhere",whiteSpace:"pre-line"}}>{sources}</p>
 {catalog.sources.filter(x=>!model||model.toLowerCase()===x.model.toLowerCase()).map(x=><p key={x.model}><a href={x.url} target="_blank" rel="noreferrer">{x.model} · {x.title}</a></p>)}</div><button onClick={()=>P('Assistant')}>Return to diagnosis →</button></>}
 {page==='Virtual Lab'&&lab&&<><h1>Find the hidden fault</h1><p>Simulated training · No physical hardware</p><div className="panel"><p>Three possible causes start equally likely. Reveal a clue to see which cause fits best. These weights are illustrative.</p>
 <button onClick={()=>{Seed(seed+1);Step(0)}}>New scenario · {seed}</button>{select('Device / board',catalog.lab[board],catalog.lab,x=>{Board(catalog.lab.indexOf(x));Step(0)})}
@@ -154,7 +179,7 @@ function App(){
 {['Assistant','Workshop'].includes(page)&&<div className="rail"><div className="panel"><div className="line"><b>Case details</b><PanelRight/></div>
 {select('Category',group,['Auto',...Object.keys(catalog.groups)],x=>{G(x);V('Auto');M('');Z('')},locked)}
 {select('Device',device,['Auto',...(catalog.groups[group]||[]),'Other / custom'],x=>{V(x);M('');Z('')},locked)}
-<label>Device name / model<input placeholder="Optional" value={model} maxLength={70} disabled={busy||saved} onChange={e=>{M(e.target.value);Z('')}}/></label>
+<label>Device name / model<input placeholder="Optional" value={model} maxLength={70} disabled={busy||saved} onChange={e=>{M(e.target.value);Z(partNotes)}}/></label>
 <b>Diagnosis</b><div className="seg"><button className={quick?'sel':''} disabled={locked} onClick={()=>Q(true)}>Quick</button><button className={!quick?'sel':''} disabled={locked} onClick={()=>Q(false)}>Deep</button></div><p>{quick?'Short interview before review.':'Follow-up questions as needed.'}</p>
 <button onClick={()=>P(page==='Workshop'?'Assistant':'Workshop')}><FileText/>{page==='Workshop'?'Open assistant':'Manuals & quote'}<ChevronRight/></button></div>
 <div className="safe"><ShieldCheck/><b>Safety first</b><p>Describe past observations only. If there is smoke, sparking or shock, keep clear and seek qualified help.</p></div></div>}

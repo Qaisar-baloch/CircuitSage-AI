@@ -72,6 +72,7 @@ def microwave(t):
     for q,v in zip(t.replies,t.messages[1:]):
         if topic(q) and v.casefold()!=t.messages[0].casefold():
             facts[topic(q)]=v
+        facts.update(extract(v))
     # Preserve evidence when resuming an earlier local interview.
     for q,v in zip(t.replies,t.messages[1:]):
         if q.startswith(("Jab masla hua","Was the clock, screen","Fault ke waqt standby","What was the recorded standby")):

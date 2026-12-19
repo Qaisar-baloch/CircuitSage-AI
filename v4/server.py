@@ -16,6 +16,8 @@ from circuitsage.pilot import SOURCES,Quote
 from circuitsage.rag.ingest import ingest_pdf
 from circuitsage.rag.retrieval import retrieve
 from circuitsage.rag.dense import semantic
+from v4.library import components,lookup,technical
+from v4.memory import normalize
 
 app=FastAPI(title="CircuitSage",docs_url=None,redoc_url=None)
 db=History(ROOT/"data/private/history.sqlite")
@@ -37,7 +39,7 @@ class Turn(BaseModel):
 
 @app.get("/api/catalog")
 def catalog():
-    return dict(ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
+    return dict(parts=components(),ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
 
 @app.post("/api/vision")
 def vision(x_groq:str=Header()):
@@ -68,7 +70,9 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
         raise HTTPException(400,"Reconnect Groq.")
     try:
         photo=base64.b64decode(t.photo,validate=True) if t.photo else None
-        answer,source,done=interview(t,x_groq if t.online else "",photo)
+        t=t.model_copy(update={"messages":[normalize(m) for m in t.messages]})
+        ref=lookup(t)
+        answer,source,done=interview(t,x_groq if t.online else "",photo,ref)
         if source=="Safety" and t.language!="English":
             from circuitsage.languages import TEXT
             answer=TEXT[t.language][0]
@@ -79,7 +83,8 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
         facts=brief(t.messages,t.replies)
         if source=="Safety":
             answer+="\n"+("Ajeeb boo ka imkaan. " if t.language=="Roman Urdu" and "Unusual smell" in facts else "")+("Dobara na chalayein. Technician se safety aur repair ka jaiza lein. Koi part confirm nahi." if t.language=="Roman Urdu" else "Service assessment required before reuse. No component confirmed." if t.language=="English" else "دوبارہ استعمال سے پہلے ماہر سے معائنہ کروائیں۔")
-        return dict(answer=answer,source=source,done=done,stage=stage,facts=facts,identity=extract(t.messages[0]),evidence=evidence(facts),
+        return dict(reference=ref if stage!="Safety" else None,technical=technical(t,facts) if t.pro and stage!="Safety" else None,
+                    answer=answer,source=source,done=done,stage=stage,facts=facts,identity=extract(t.messages[0]),evidence=evidence(facts),
                     detected=detect(t.messages[0]),quickReply=topic(answer) in ("power","lock","keys","odor","heat","start","outage","door") and not done)
     except ValueError as exc:
         raise HTTPException(400,str(exc))

@@ -77,7 +77,7 @@ def respond(device, messages, replies, pro=False, key="", photo=None, finish=Fal
     context = device+" "+" ".join(messages)
     if hazard(context) or any(hazard(reply) for reply in replies):
         return STOP, "Safety", True
-    if "gsk_" in context:
+    if "gsk_" in context or any("gsk_" in x for x in replies):
         raise ValueError("Remove the API key from your message.")
     finish = finish or (not interview and len(messages)>=8)
     oven = re.search(r"micro[ -]?wave|مائیکروویو", context,re.I)
@@ -97,7 +97,9 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
         if finish:
             system += " End now with assessment or referral. No question."
         history = [dict(role="system",content=system),dict(role="user",content="Device context: "+device)]
-        for m,r in zip(messages[:-1],replies):
+        if interview and len(messages)>4:
+            history.append(dict(role="user",content="Initial complaint: "+messages[0][:400]))
+        for m,r in list(zip(messages[:-1],replies))[-3:] if interview else zip(messages[:-1],replies):
             history.extend([dict(role="user",content=m),dict(role="assistant",content=r)])
         last = messages[-1]
         if photo:

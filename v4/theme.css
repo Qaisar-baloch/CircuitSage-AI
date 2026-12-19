@@ -96,3 +96,15 @@ aside>button{flex-shrink:0}
  .mobileBar .new,header button,header select{padding-inline:6px;font-size:12px}
  header .seg{gap:0}
 }
+.library{margin:18px 0;container-type:inline-size}
+.partGrid{display:grid;grid-template-columns:repeat(auto-fit,minmax(min(100%,235px),1fr));gap:12px}
+.partCard{padding:16px;border:1px solid var(--line);border-radius:14px;display:flex;flex-direction:column;align-items:flex-start;overflow-wrap:anywhere}
+.partCard h3,.evidenceBox h3{margin:5px 0}
+.partCard p{margin:4px 0}
+.partCard a{margin-top:auto;padding-top:12px}
+.partTags{display:flex;align-items:center;gap:6px;flex-wrap:wrap;margin:12px 0;color:var(--muted);font-size:13px}
+.partTags button{background:var(--soft);color:var(--accent);padding:8px 10px;margin:0}
+.partTags button.primary{background:var(--accent);color:var(--card)}
+.evidenceBox{border-left:4px solid var(--accent);overflow-wrap:anywhere}
+.evidenceBox summary{padding:6px 0}
+.partCard a,.evidenceBox a{text-decoration:underline;text-underline-offset:3px}
