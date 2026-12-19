@@ -104,7 +104,7 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
         last = messages[-1]
         if photo:
             system_extra = (" For PCB images, separate visible facts from possible functions. Give location and exact legible IC markings in text. Also include JSON field markings, an array of only clearly readable part numbers, excluding serial numbers, designators, guesses and partial labels. If unclear use [] and ask for an existing cropped photo. Never diagnose electrical failure from appearance or suggest getting access to internals.")
-            history[0]["content"] += system_extra
+            history[0]["content"] += system_extra + ' For up to 4 legible PCB labels (IC names or U1, R2 etc), mention them in text and add "regions":[{"label":"U1","cell":5}]. Use a 3x3 image grid, cells 1-9 left to right then top to bottom. Omit uncertain locations. Never include personal identifiers.'
             history[0]["content"] += " For photos, report visible details and exact readable text first in the JSON text field. Do not infer the meaning of any code without verified documentation. Ask one short question about a past observation. Do not give commands. Output plain JSON only, no Markdown."
             last = [dict(type="text",text=last),dict(type="image_url",image_url={"url":photo_url(photo)})]
         raw = complete(key,history+[dict(role="user",content=last)])
@@ -115,6 +115,8 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
                 return STOP,"Safety",True
             if decision not in ("ask","assess") or not answer or ACTION.search(answer) or BLOCK.search(answer) or "://" in answer or "gsk_" in answer:
                 raise ValueError
+            if photo and turn_info.get() is not None:
+                turn_info.get()["regions"]=data.get("regions")
             if decision=="assess":
                 if photo and turn_info.get() is not None:
                     turn_info.get()["markings"]=data.get("markings",[])

@@ -1,5 +1,5 @@
 from pathlib import Path
-import sys, base64, secrets, json
+import re, sys, base64, secrets, json
 from datetime import datetime, timezone
 from uuid import uuid4
 from typing import Literal
@@ -12,6 +12,7 @@ from circuitsage.consult import GROUPS,respond,hazard,STOP
 from circuitsage.history import History,pdf,passport
 from circuitsage.cloud import complete,turn_info
 from v4.library import photo_parts
+from v4.fieldguide import washer,regions,CODES,SAMSUNG
 from circuitsage.bench import LAB,simulate
 from circuitsage.pilot import SOURCES,Quote
 from circuitsage.rag.ingest import ingest_pdf
@@ -40,7 +41,8 @@ class Turn(BaseModel):
 
 @app.get("/api/catalog")
 def catalog():
-    return dict(parts=components(),ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
+    codes=[dict(codes=k.split(),name=v[0],roman=v[1],question=v[2],url=SAMSUNG) for k,v in CODES.items()]
+    return dict(version="4.9",codes=codes,parts=components(),ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
 
 @app.post("/api/vision")
 def vision(x_groq:str=Header()):
@@ -62,7 +64,7 @@ def connect(x_groq:str=Header()):
 @app.post("/api/turn")
 def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
     if req and t.online and (accounts.hosted or not x_groq):
-        x_groq=accounts.charge(req)
+        x_groq=lambda:accounts.charge(req)
     if len(t.messages)!=len(t.replies)+1 or any(len(m)>1800 for m in t.messages+t.replies):
         raise HTTPException(400,"Review conversation length.")
     if t.photo and not (t.online and t.consent and x_groq):
@@ -72,7 +74,8 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
     try:
         photo=base64.b64decode(t.photo,validate=True) if t.photo else None
         t=t.model_copy(update={"messages":[normalize(m) for m in t.messages]})
-        ref=lookup(t)
+        code=washer(t)
+        ref=code or lookup(t)
         info={}
         token=turn_info.set(info)
         try:
@@ -89,7 +92,9 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
         facts=brief(t.messages,t.replies)
         if source=="Safety":
             answer+="\n"+("Ajeeb boo ka imkaan. " if t.language=="Roman Urdu" and "Unusual smell" in facts else "")+("Dobara na chalayein. Technician se safety aur repair ka jaiza lein. Koi part confirm nahi." if t.language=="Roman Urdu" else "Service assessment required before reuse. No component confirmed." if t.language=="English" else "دوبارہ استعمال سے پہلے ماہر سے معائنہ کروائیں۔")
-        return dict(usage=info.get("usage"),photoParts=photo_parts(info.get("markings"),answer) if photo and source.startswith("Groq") else [],
+        return dict(usage=info.get("usage"),regions=regions(info,answer) if photo and source.startswith("Groq") else [],
+                    fallback=info.get("fallback") if stage!="Safety" else None,
+                    photoParts=photo_parts(info.get("markings"),answer) if photo and source.startswith("Groq") else [],
                     reference=ref if stage!="Safety" else None,technical=technical(t,facts) if t.pro and stage!="Safety" else None,
                     answer=answer,source=source,done=done,stage=stage,facts=facts,identity=extract(t.messages[0]),evidence=evidence(facts),
                     detected=detect(t.messages[0]),quickReply=topic(answer) in ("power","lock","keys","odor","heat","start","outage","door") and not done)
@@ -164,6 +169,13 @@ def export(kind:Literal["save","pdf","html"],r:Record,x_vault:str=Header(""),mem
     facts=brief([v for v,_ in r.log],[q for _,q in r.log])
     if facts: report["Recorded observations"]="\n".join(f"{k} — {v}" for k,v in facts.items())
     if evidence(facts): report["Evidence"]="\n".join(evidence(facts))+"\n"+report["Evidence"]
+    from circuitsage.languages import TEXT
+    if r.mode=="Professional" and not any(hazard(x) or STOP in x or any(x.startswith(row[0]) for row in TEXT.values()) for pair in r.log for x in pair):
+        marked=sorted({p["id"] for p in components() if any(
+            re.search(r"(?<![\w-])"+p["id"]+r"(?![\w-])",msg,re.I) for msg,_ in r.log)})
+        if marked:
+            report["Evidence"]+="\nReported part references (unconfirmed):\n"+"\n".join(
+                f'{p["id"]} · {p["role"]} · {p["review"]} · {p["url"]}' for p in components() if p["id"] in marked)
     if kind=="save":
         if member_request and member_request.url.path=="/api/member/report/save":
             accounts.save(member_request,"history",report["Case"],report)

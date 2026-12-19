@@ -108,3 +108,10 @@ aside>button{flex-shrink:0}
 .evidenceBox{border-left:4px solid var(--accent);overflow-wrap:anywhere}
 .evidenceBox summary{padding:6px 0}
 .partCard a,.evidenceBox a{text-decoration:underline;text-underline-offset:3px}
+.pcb49{position:relative;max-width:540px;margin:12px auto;overflow:hidden;border-radius:12px}
+.pcb49 img{display:block;width:100%;height:auto}
+.pcb49 div{position:absolute;width:33.3333%;height:33.3333%;border:3px solid #65ffd6;box-shadow:0 0 0 100vmax #03142380;pointer-events:none}
+.partTags button[aria-pressed=true]{background:#087567;color:white}
+.meter49{height:9px;border-radius:8px;background:#8882e7;overflow:hidden}
+.meter49 div{height:100%;background:#0b9886}
+.meter49:has(div[style*="width: 0%"]){background:var(--soft)}

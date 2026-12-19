@@ -1,4 +1,5 @@
 import React,{useState as S,useEffect as E,useRef} from 'react'
+import {Meter,PhotoMap,Bench49} from './tools49'
 import {createRoot} from 'react-dom/client'
 import {Menu,X as CloseIcon} from 'lucide-react'
 import {UserRound,Activity,MessageSquare,Microscope,History,Settings,Sun,Moon,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,PanelRight,ChevronRight,Refrigerator,Monitor,Cpu,Sparkles,FileText,Check,BookOpen} from 'lucide-react'
@@ -35,6 +36,7 @@ function Explorer({parts,attach,sources,disabled}){
  <p>Reference only. Confirm the full marking, package, pinout and ratings. Comparison does not establish interchangeability.</p></div>
 }
 function App(){
+ const [preview,Preview]=S(null)
  const drawer=useRef(null)
  const [compact,Compact]=S(()=>window.matchMedia('(max-width:1050px)').matches)
  E(()=>{
@@ -79,7 +81,7 @@ function App(){
  E(()=>{if(page==='Virtual Lab')api('lab?seed='+seed+'&step='+step+'&board='+board).then(Lab)},[step,board,page,seed])
  E(()=>{if(log.length)bottom.current?.scrollIntoView({block:'nearest'})},[log])
  async function perform(fn){X('');B(true);try{await fn()}catch(e){X(e.message)}finally{B(false)}}
- function fresh(){Id(crypto.randomUUID());Offset(0);Used('');Q(false);if(profile)R(profile.pro);G('Auto');V('Auto');M('');T([]);I('');Y(false);F(null);K(false);U(['1','','','','']);Z('');W(null);N('');O('Unresolved');Save(false);X('');P('Assistant')}
+ function fresh(){Preview(null);Id(crypto.randomUUID());Offset(0);Used('');Q(false);if(profile)R(profile.pro);G('Auto');V('Auto');M('');T([]);I('');Y(false);F(null);K(false);U(['1','','','','']);Z('');W(null);N('');O('Unresolved');Save(false);X('');P('Assistant')}
  function send(example,reply){
  const msg=example?example[2]:reply||input.trim()
  if(!msg||busy||done)return
@@ -87,6 +89,7 @@ function App(){
  if(photo&&!example&&(!online||!consent||photo.size>5242880))throw Error('Connect Groq and approve a photo under 5 MB.')
  const data={prior:log.slice(0,offset).slice(-4).map(x=>x.msg).join(" | "),model,device:example?example[0]:target,messages:[...active.map(x=>x.msg),msg],replies:active.map(x=>x.answer),language:lang,quick,pro,online:online&&!example,photo:photo&&!example?await file64(photo):'',consent}
  const res=await api('turn',data,data.online?auth:{})
+ Preview(data.photo&&res.source.startsWith('Groq')?{id,file:photo,turn:log.length+1,regions:res.regions||[]}:null)
  if(example){Y(true);G(example[1]);V(example[0]);M('');Z('');W(null);U(['1','3000','1000','0','25000'])}
  const detected=!example&&device==='Auto'&&res.detected?.device&&(group==='Auto'||group===res.detected.group)?res.detected:{}
  if(detected.device){G(detected.group);V(detected.device)}
@@ -98,6 +101,10 @@ function App(){
  }
  function report(kind){perform(async()=>{
  const docs=[...new Set(active.filter(x=>x.reference).map(x=>x.reference.scope+' · '+x.reference.title+' '+x.reference.url))]
+ if(pro&&last.source!=='Safety'){
+  const observed=new Set(active.flatMap(x=>(x.photoParts||[]).map(p=>p.id)))
+  for(const p of catalog.parts.filter(x=>observed.has(x.id)))docs.push('Image candidate (unconfirmed) · '+p.id+' · '+p.role+' · '+p.review+' '+p.url)
+ }
  const data={device:device==='Auto'?group:device,model,mode:pro?'Professional':'Consumer',used:usedCost,prices:values,log:active.map(x=>[x.msg,x.answer]),sources:[sources,...docs].filter(Boolean).join('\n'),outcome,demo}
  const res=await api('report/'+kind,data,vault)
  if(kind==='save'){if(profile)await persist(log);Save(true);return}
@@ -116,7 +123,7 @@ function App(){
  <button className="new" disabled={busy} onClick={()=>{drawer.current?.close();fresh()}}><Plus/>New case</button>
  <small>{profile?'AUTO-SAVE ON':'GUEST'}</small>
  {menus.map(([n,Icon])=><button key={n} aria-current={page===n?'page':undefined} className={page===n?'active':''} onClick={()=>{drawer.current?.close();P(n);X('')}}><Icon/>{label(n)}</button>)}
- <footer><small>PAKISTAN PILOT · 4.8</small><div className="navStatus"><i className={online?'on':''}/>{online?'AI enabled':'Local guide'}</div></footer></aside>
+ <footer><small>PAKISTAN PILOT · 4.9</small><div className="navStatus"><i className={online?'on':''}/>{online?'AI enabled':'Local guide'}</div></footer></aside>
  return <div className={dark?'shell dark':'shell'}>
  {compact?<><div className="mobileBar"><button aria-label="Open menu" aria-haspopup="dialog" aria-controls="navigation" onClick={()=>drawer.current.showModal()}><Menu/></button>{brand}<button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button></div>
  <dialog id="navigation" ref={drawer} aria-label="CircuitSage menu" onClick={e=>{if(e.target===e.currentTarget)drawer.current.close()}}>{navigation}</dialog></>:navigation}
@@ -131,7 +138,9 @@ function App(){
  {log.map((t,i)=><article key={i}>{t.visit&&<h3>Follow-up · {t.visit}</h3>}<p className="me" dir="auto">{t.msg}</p><div className="answer"><Activity/><div><small>{t.source}</small><p dir="auto">{t.answer}</p>
  {!!t.photoParts?.length&&last.source!=='Safety'&&<div className="partTags"><span>Possible markings · verify package and suffix</span>{catalog.parts.filter(p=>t.photoParts.some(m=>m.id===p.id)).map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">{p.id} · {p.role} ↗</a>)}</div>}
  {t.usage&&<details><summary>Groq · {t.usage.total_tokens} tokens</summary><p>{t.usage.model} · Input {t.usage.prompt_tokens} · Output {t.usage.completion_tokens}</p></details>}
+ {t.fallback&&<p>Local guide · {t.fallback}</p>}
  </div></div></article>)}
+ {preview?.id===id&&preview.turn===log.length&&active.length>0&&<PhotoMap key={log.length} file={preview.file} regions={preview.regions}/>}
  {!!active.length&&!last.source?.startsWith('Safety')&&<div className="panel evidenceBox">
  {last.reference&&/^https:\/\/(www\.samsung\.com|www\.ti\.com|docs\.espressif\.com|docs\.arduino\.cc|www\.raspberrypi\.com|www\.documents\.philips\.com|dl\.dell\.com)\//.test(last.reference.url)?<><small>{last.reference.scope}</small><h3><a target="_blank" rel="noreferrer" href={last.reference.url}>{last.reference.title} ↗</a></h3><p>{last.reference.note}</p></>:<small>{lang==='Roman Urdu'?'Exact manual ka match nahi mila':'No matching manufacturer reference'}</small>}
  {pro&&last.technical&&<><small>TECHNICIAN REVIEW · UNCONFIRMED</small><h3>{last.technical[0]}</h3><p>{last.technical[1]}</p></>}
@@ -150,6 +159,8 @@ function App(){
  {active.length>1&&!saved&&last.source!=='Safety'&&<button disabled={busy} onClick={()=>{I(last.msg);T(log.slice(0,-1))}}>Edit last answer</button>}
  </>}
 {page==='Workshop'&&<><h1>Workshop</h1><p>{target} · Same case as Assistant</p>
+ <Bench49 codes={catalog.codes||[]} device={target}/>
+ <Meter log={log}/>
  {catalog.parts&&<Explorer parts={catalog.parts} disabled={!active.length||saved||busy||last?.source?.startsWith('Safety')} sources={sources} attach={p=>perform(async()=>{const next=sources+'\nTI · '+p.id+' · '+p.role+' '+p.url+'\n';if(profile)await persist(log,{sources:next});Z(next)})}/>}
 <div className="panel"><h2>Repair or replace?</h2><p>{demo?'Simulated quote':'Your prices'} · PKR · Leave unknown costs blank</p><div className="grid2">{['Quantity','Part price','Labour','Fees','New device'].map((l,i)=><label key={l}>{l}<input type="number" min={i?0:1} value={prices[i]} disabled={saved} onChange={e=>U(prices.map((x,j)=>j===i?e.target.value:x))}/></label>)}</div>
 <label>Used / refurbished · PKR<input type="number" min="0" value={used} disabled={saved} onChange={e=>Used(e.target.value)}/></label>

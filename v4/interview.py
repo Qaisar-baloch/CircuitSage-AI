@@ -1,5 +1,6 @@
 """Observation-only interview for the React client."""
 import re
+from circuitsage.cloud import turn_info
 from circuitsage.consult import respond,hazard,STOP,GROUPS
 from circuitsage.languages import TEXT
 from v4.triage import microwave, safety, yesno, ODOR, HEAT, LEVEL, QUESTIONS
@@ -14,6 +15,8 @@ def interview(t,key,photo,ref=None):
     gate=safety(t)
     if gate:
         return gate
+    if ref and ref.get("question") and len(m)==1 and not photo and t.language!="اردو":
+        return ref["note"]+" "+ref["question"],"Samsung · local guide",False
     def say(en,ru,ur):
         return [en,ru,ur][["English","Roman Urdu","اردو"].index(t.language)]
     if len(m)==1:
@@ -95,6 +98,7 @@ def interview(t,key,photo,ref=None):
     minimum=2 if t.quick else 3
     if micro and plan[2] and not photo and len(m)>=14:return plan
     if key:
+        if callable(key):key=key()
         try:
             memory=" | ".join(f"{k[:40]}={v[:65]}" for k,v in brief(m,t.replies).items())
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
@@ -102,17 +106,26 @@ def interview(t,key,photo,ref=None):
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
             a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
             if s.startswith("Groq") and not d and not photo and (len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
+                if turn_info.get() is not None:turn_info.get()["fallback"]="Duplicate or multiple questions filtered"
                 if micro:return plan
                 s="Repeated"
             if photo and micro and s.startswith("Groq") and d and not plan[2]:
                 return a+"\n"+plan[0],"Groq + local",False
-            if micro and d and s.startswith("Groq") and not plan[2] and n<12: return plan
+            if micro and d and s.startswith("Groq") and not plan[2] and n<12:
+                if turn_info.get() is not None:turn_info.get()["fallback"]="More observations needed"
+                return plan
             if photo and s.startswith("Groq") and d and n<=minimum and not t.quick:
                 return a+"\n"+say("What symptom led to this photo?","Is tasveer se mutaliq kya masla dekha tha?","کیا مسئلہ دیکھا تھا؟"),"Groq + local",False
             if s=="Safety" or (s.startswith("Groq") and (photo or not d or n>minimum)):
                 return a,s,d
         except ValueError as exc:
-            if photo or "withheld" not in str(exc): raise
+            if photo: raise
+            if "withheld" in str(exc):
+                reason="AI reply withheld by screening"
+            elif "Free request limit" in str(exc) or "No complete response" in str(exc):
+                reason="AI unavailable or rate limited"
+            else: raise
+            if turn_info.get() is not None:turn_info.get()["fallback"]=reason
     if micro:
         return plan
     if t.prior:
