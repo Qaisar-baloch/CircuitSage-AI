@@ -20,6 +20,7 @@ function App(){
  const [id,Id]=S(()=>crypto.randomUUID()),[profile,Profile]=S(null),[name,Name]=S(''),[cases,Cases]=S([]),[used,Used]=S(''),[offset,Offset]=S(0),[seed,Seed]=S(7)
  const [username,Username]=S(''),[password,Password]=S(''),[register,Register]=S(false)
  const [ai,AI]=S(false),[reset,Reset]=S(false),[code,Code]=S(''),[backup,Backup]=S('')
+ const locked=!!log.length
  const googleButton=useRef()
  E(()=>{if(page!=='Account'||!catalog?.google||account||reset)return
  let valid=true
@@ -38,7 +39,7 @@ function App(){
  function persist(entries,extra={}){return api('workspace',{id,body:{group,device,model,pro,quick,lang,log:entries,prices,used,outcome,offset,sources,demo,date:new Date().toLocaleDateString(),...extra}},vault)}
  function resume(row){fresh();const x=row.body;Id(row.id);G(x.group);V(x.device);M(x.model);R(x.pro);Q(x.quick);L(x.lang);T(x.log);U(x.prices);Used(x.used);O(x.outcome);Z(x.sources);Y(x.demo);Offset(x.offset)}
  const upload=useRef(),bottom=useRef()
- const vault={'X-Vault':token},auth={'X-Account':account?.name||''},last=log.at(-1),done=active.at(-1)?.done,locked=!!log.length,online=!!(account&&catalog?.ai&&ai)&&!demo
+ const vault={'X-Vault':token},auth={'X-Account':account?.name||''},last=log.at(-1),done=active.at(-1)?.done,online=!!(account&&catalog?.ai&&ai)&&!demo
  const values=prices.map(x=>x===''?null:Number(x)),[qty,part,labor,fees,repl]=values
  const total=values.slice(0,4).includes(null)?null:qty*part+labor+fees
  const target=[group,device,model].filter(x=>x&&x!=='Auto').join(' / ')||'Auto'
