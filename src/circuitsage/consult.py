@@ -101,6 +101,7 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
             history.extend([dict(role="user",content=m),dict(role="assistant",content=r)])
         last = messages[-1]
         if photo:
+            history[0]["content"] += " For photos, report visible details and exact readable text first in the JSON text field. Do not infer the meaning of any code without verified documentation. Ask one short question about a past observation. Do not give commands. Output plain JSON only, no Markdown."
             last = [dict(type="text",text=last),dict(type="image_url",image_url={"url":photo_url(photo)})]
         raw = complete(key,history+[dict(role="user",content=last)])
         try:

@@ -41,7 +41,9 @@ class Accounts(unittest.TestCase):
  def test_reset(self):
     a=self.a
     a.post('/api/member/auth/register',json=self.data)
-    code=a.post('/api/member/backup/code').json()['code']
+    path='/api/member/backup/code'
+    self.assertEqual(a.post(path,json={'password':'wrong-password'}).status_code,401)
+    code=a.post(path,json={'password':self.data['password']}).json()['code']
     new={**self.data,'code':code,'password':secrets.token_urlsafe(24)}
     self.assertEqual(a.post('/api/member/backup/reset',json=new).status_code,200)
     self.assertIsNone(a.get('/api/member/me').json())

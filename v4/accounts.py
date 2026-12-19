@@ -53,11 +53,7 @@ def auth(action:str,x:Login,req:Request,response:Response):
     if action not in ("register","login"):raise HTTPException(404)
     name=x.name.lower()
     now=int(time.time())
-    with lock:
-        for k in (req.client.host,name):
-            attempts[k]=[v for v in attempts.get(k,[]) if v>now-300]
-            if len(attempts[k])>=10:raise HTTPException(429,"Wait five minutes before retrying.")
-            attempts[k].append(now)
+    throttle(req,name,now)
     with database() as run:
         row=run("SELECT salt,digest FROM members WHERE name=?",(name,)).fetchone()
         salt=row[0] if row else secrets.token_hex(16)
@@ -123,11 +119,28 @@ def charge(req):
                 raise HTTPException(429,"AI limit reached. Switch to local guidance.")
     return ai_key
 
+def throttle(req,name,now):
+    with lock:
+        for k in list(attempts):
+            if attempts[k][-1]<=now-300: del attempts[k]
+        for k in ("ip:"+req.client.host,"user:"+name):
+            attempts[k]=[v for v in attempts.get(k,[]) if v>now-300]
+            if len(attempts[k])>=10:raise HTTPException(429,"Wait five minutes before retrying.")
+            attempts[k].append(now)
+
+class ConfirmPassword(BaseModel):
+    password:str=Field(min_length=12,max_length=128)
+
 @router.post("/backup/code")
-def backup(req:Request):
+def backup(req:Request,x:ConfirmPassword):
     with database() as run:
         name=member(req,run)["name"]
         if name.startswith("google:"):raise HTTPException(400,"Use Google recovery.")
+        throttle(req,name,int(time.time()))
+        salt,expected=run("SELECT salt,digest FROM members WHERE name=?",(name,)).fetchone()
+        digest=hashlib.scrypt(x.password.encode(),salt=bytes.fromhex(salt),n=32768,r=8,p=3,maxmem=67108864).hex()
+        if not secrets.compare_digest(expected,digest):
+            raise HTTPException(401,"Current password is incorrect.")
         code=secrets.token_urlsafe(24)
         run("INSERT INTO reset_codes VALUES(?,?) ON CONFLICT(person) DO UPDATE SET digest=excluded.digest",(name,hashlib.sha256(code.encode()).hexdigest()))
         return {"code":code}
@@ -158,7 +171,7 @@ def google(x:Google,req:Request,response:Response):
     from google.auth.transport.requests import Request as GoogleRequest
     try:
         info=verify_oauth2_token(x.credential,GoogleRequest(),google_id)
-        if not info.get("email_verified") or not info.get("sub"):raise ValueError
+        if info.get("email_verified") is not True or not info.get("sub"):raise ValueError
         name="google:"+hashlib.sha256(info["sub"].encode()).hexdigest()[:32]
     except Exception:
         raise HTTPException(401,"Google verification failed.") from None
