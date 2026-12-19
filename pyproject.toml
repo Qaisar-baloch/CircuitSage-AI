@@ -1,0 +1,32 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "circuitsage-ai"
+version = "0.1.0"
+description = "A safety-first, modular electronics diagnostics MVP."
+readme = "README.md"
+requires-python = ">=3.11"
+dependencies = [
+  "pydantic>=2.6,<3",
+  "PyMuPDF>=1.24,<2",
+  "Pillow>=10",
+]
+
+[project.optional-dependencies]
+app = ["streamlit>=1.39,<2"]
+rag = ["faiss-cpu==1.10.0", "onnxruntime==1.21.0", "tokenizers==0.21.1", "numpy>=1.25,<2.3"]
+agents = ["langgraph>=0.1,<2"]
+test = ["pytest>=8,<9"]
+
+[tool.setuptools.packages.find]
+where = ["src"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra"
+
+[tool.ruff]
+line-length = 100
+target-version = "py310"

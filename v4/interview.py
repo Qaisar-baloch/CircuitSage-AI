@@ -1,0 +1,122 @@
+"""Observation-only interview for the React client."""
+import re
+from circuitsage.consult import respond,hazard,STOP,GROUPS
+from circuitsage.languages import TEXT
+from v4.triage import microwave, safety, yesno, ODOR, HEAT, LEVEL, QUESTIONS
+
+def interview(t,key,photo):
+    m=t.messages
+    context=(t.device+" "+" ".join(m)).lower()
+    if hazard(context) or re.search("burning smell|jalne ki boo|jalnay|badboo|jalne|jalne ki bu|chingaari|jal raha|bohot garam|jalnay|burnt|jal gaya|چنگاری",context):
+        return TEXT[t.language][0] if t.language in TEXT else STOP,"Safety",True
+    if "gsk_" in context+t.prior:
+        raise ValueError("Remove private keys.")
+    gate=safety(t)
+    if gate:
+        return gate
+    def say(en,ru,ur):
+        return [en,ru,ur][["English","Roman Urdu","اردو"].index(t.language)]
+    if len(m)==1:
+        selected=t.device.split(" / ")
+        devices=[d for group in GROUPS.values() for d in group]
+        chosen=next((d for d in selected if d in devices),None)
+        aliases={"Microwave":r"micro[ -]?wave|مائیکروویو","Refrigerator":r"refrigerator|fridge|frij|فریج"}
+        mentioned=[d for d in devices if re.search(r"(?<!\w)(?:"+aliases.get(d,re.escape(d))+r")(?!\w)",m[0],re.I)]
+        if chosen and len(mentioned)==1 and chosen!=mentioned[0] and (mentioned[0] in aliases or re.match(r"^(?:(?:my|mera|meri)\s+)?"+re.escape(mentioned[0])+r"\b",m[0],re.I)):
+            other=mentioned[0]
+            raise ValueError(say(
+                f"{chosen} is selected but you mentioned {other}. Correct Device or edit the message, then send again.",
+                f"{chosen} select hai, lekin aap ne {other} likha hai. Device ya message theek karke dobara Send karein.",
+                f"{chosen} منتخب ہے مگر آپ نے {other} لکھا ہے۔ آلہ یا پیغام درست کر کے دوبارہ بھیجیں۔"))
+    micro=bool(re.search("micro[ -]?wave|مائیکرو",context))
+    board=bool(re.search("pcb|esp32|arduino|circuit board",context))
+    cold=bool(re.search("fridge|refrigerator|frij|فریج",context))
+    monitor=bool(re.search("monitor|television|ٹی وی",context))
+    unknown=t.device=="Auto" and not (micro or board or cold or monitor or any(d.lower() in context for g in GROUPS.values() for d in g))
+    start=int(t.device=="Auto" and len(m)>1 and t.replies[0].startswith(("Which device","Kaunsa device","کون سا")))
+    n=len(m)-start
+    observations=[v for q,v in zip(t.replies,m[1:]) if q not in HEAT+LEVEL+ODOR+QUESTIONS["visit"]]
+    lit=bool(observations and yesno(observations[0]) is True)
+    dark=bool(observations and yesno(observations[0]) is False)
+    from v4.memory import topic,extract,brief
+    known=extract(m[0])
+    if t.replies and topic(t.replies[-1]) in ("odor","heat") and yesno(m[-1]) is not False and t.replies[-1] not in QUESTIONS["heat"]:
+        return TEXT[t.language][0] if t.language in TEXT else STOP,"Safety",True
+    if len(m)>1 and not photo and m[-1].strip().casefold()==m[0].strip().casefold() and topic(t.replies[-1])=="power":
+        return say("I have the complaint. Was the clock visible earlier? Yes, no or unsure.","Masla note ho gaya. Sirf ye batayein ke pehle clock dikh rahi thi? Haan, nahi ya pata nahi.","کیا پہلے گھڑی نظر آئی تھی؟"),"Clarification",False
+    if micro:
+        plan=microwave(t)
+        if not key or plan[1].startswith("Safety"):
+            return plan
+    qs=[]
+    if unknown and len(m)==1:
+        qs.append(say("Which device is affected?","Kaunsa device masla kar raha hai?","کون سا آلہ ہے؟"))
+    elif board:
+        qs.append(say("Was USB detection recorded before the failure?","Kya pehle computer board ko pehchanta tha?","کیا کمپیوٹر بورڈ کو پہچانتا تھا؟"))
+    elif cold and re.search("cool|thand|warm|ٹھنڈ",context):
+        qs.append(say("Was the freezer still cold?","Kya freezer ab bhi thanda tha?","کیا فریزر ٹھنڈا تھا؟"))
+    else:
+        qs.append(say("What was the recorded standby indicator or clock state?" if t.pro else "Was the clock, screen or light visible when it failed?",
+                      "Fault ke waqt standby LED ya clock ka status kya tha?" if t.pro else "Jab masla hua, kya clock, screen ya light nazar aa rahi thi?","کیا گھڑی یا روشنی نظر آئی تھی؟"))
+    if cold and re.search("cool|thand|warm",context):
+        second=say("Was the door closing fully?","Kya darwaza poora band hota tha?","کیا دروازہ مکمل بند ہوتا تھا؟")
+    elif monitor and lit:
+        second=say("Was the monitor menu or a no-signal message visible?","Kya menu ya no-signal ka paigham dikha tha?","کیا مینو یا نو سگنل دکھا؟")
+    elif board:
+        second=say("What did the last boot log show?","Pichlay boot log mein kya likha tha?","بوٹ لاگ میں کیا تھا؟")
+    elif dark:
+        second=say("Did other devices lose power at the same time?","Kya us waqt doosri cheezen bhi band hui thin?","کیا دوسرے آلات بھی بند ہوئے تھے؟")
+    else:
+        second=say("What changed just before the fault, including any sound or code?","Maslay se pehle koi awaaz, code ya tabdeeli yaad hai?","خرابی سے پہلے کوئی آواز یا کوڈ یاد ہے؟")
+    qs.append(second)
+    if t.pro:
+        qs.append(say("Which subsystem, IC marking or fault code appears in existing service records?","Pehli service report mein kis stage, IC marking ya fault code ka zikr hai?","پچھلی رپورٹ میں کون سا حصہ یا کوڈ درج ہے؟"))
+    if not t.quick and len(qs)<3 and t.model:
+        qs.append(say("Has this happened before, or after servicing?","Kya pehle bhi aisa hua ya service ke baad hua?","کیا پہلے بھی ایسا ہوا؟"))
+    if not t.model:
+        qs.append(say("What model is listed? An existing cropped front-panel photo is optional. Hide serial numbers. Unknown is fine.","Model kya hai? Pehle se maujood front panel ki photo bhi bhej sakte hain. Serial number chhupa dein. Maloom na ho to 'pata nahi' likhein.","ماڈل کیا ہے؟ سامنے کی پہلے سے موجود تصویر اختیاری ہے۔ سیریل نمبر چھپا دیں۔"))
+    if not t.quick and len(qs)<5:
+        qs.append(say(*ODOR))
+    if t.quick: qs=qs[:2]
+    minimum=2 if t.quick else 3
+    if micro and plan[2] and not photo and len(m)>=14:return plan
+    if key:
+        try:
+            a,s,d=respond(t.device+" | Reported observations: "+str(brief(m,t.replies))+(" Previous visit (historical only): "+t.prior if t.prior else ""),m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
+            if s.startswith("Groq") and not d and not photo and (len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
+                if micro:return plan
+                s="Repeated"
+            if photo and micro and s.startswith("Groq") and d and not plan[2]:
+                return a+"\n"+plan[0],"Groq + local",False
+            if micro and d and s.startswith("Groq") and not plan[2] and n<12: return plan
+            if s=="Safety" or (s.startswith("Groq") and (not d or n>minimum)):
+                return a,s,d
+        except ValueError as exc:
+            if photo or "withheld" not in str(exc): raise
+    if micro:
+        return plan
+    if t.prior:
+        qs.insert(0,say(*QUESTIONS["visit"]))
+    if len(m)<15:
+        for question in qs:
+            if question not in t.replies:
+                return question,"Local interview",False
+    second_answer=observations[1] if len(observations)>1 else ""
+    yes=yesno(second_answer) is True
+    if board and "download" in second_answer.lower():
+        area=say("Download mode was reported. Boot configuration is more relevant than total power loss.","Download mode report hua. Power loss se zyada boot configuration ka imkaan hai.","بوٹ کی ترتیب کا مسئلہ ممکن ہے۔")
+    elif cold and re.search("cool|thand|warm",context) and not yes:
+        area=say("Door closure is unconfirmed. Compare seal and cooling performance in the service record.","Darwaza poora band hona confirm nahi. Technician se seal aur cooling ka jaiza lein.","دروازے اور ٹھنڈک کی تصدیق ضروری ہے۔")
+    elif dark and yes and not lit and not board:
+        area=say("Other devices also lost power. A shared outage fits better than an isolated component failure.","Doosri cheezen bhi band thin. Pehle mushtarka bijli ki bandish ka imkaan dekhein.","دوسرے آلات بھی بند تھے۔ مشترکہ بجلی کا مسئلہ ممکن ہے۔")
+    elif monitor and lit and yes:
+        area=say("A visible menu supports a working display path. Input selection or signal source is more plausible.","Menu dikh raha tha. Input ya signal source ka masla zyada mumkin hai.","مینو نظر آیا۔ سگنل کا مسئلہ ممکن ہے۔")
+    elif dark and not lit and not board:
+        area=say("A dark panel alone cannot distinguish supply loss from a failed display.","Band panel se akelay bijli aur display ki kharabi mein farq tay nahi hota.","بند پینل سے بجلی اور ڈسپلے کا فرق واضح نہیں۔")
+    elif cold and lit and re.search("cool|thand|warm|ٹھنڈ",context):
+        area=say("A cold freezer with a warm fridge suggests uneven airflow.","Freezer thanda aur fridge garam ho to hawa ki gardish ka masla mumkin hai.","ہوا کی گردش متاثر ہو سکتی ہے۔")
+    else:
+        area=say("The observations do not confirm a single fault.","Abhi kisi ek kharabi ki tasdeeq nahi hui.","خرابی کی تصدیق نہیں ہوئی۔")
+    if t.pro and not (dark and yes and not board):
+        area+=" "+("USB bridge / boot configuration / regulator" if board else "Door interlock status / control logic" if micro and lit else "Standby regulator / controller IC / display path" if dark else "Control logic / output stage")+" · "+say("Candidates only. Match service records before ordering parts.","Sirf imkanaat hain. Parts se pehle service record se tasdeeq karein.","پرزے لینے سے پہلے تصدیق کریں۔")
+    return area+" "+say("Keep the casing closed. Share this timeline with a qualified technician and request a diagnosis and quote.","Cover band rakhein. Technician ko ye record dikha kar wajah aur kharcha poochhein.","کور بند رکھیں۔ ماہر کو ریکارڈ دکھا کر خرچ پوچھیں۔"),"Local · preliminary",True
