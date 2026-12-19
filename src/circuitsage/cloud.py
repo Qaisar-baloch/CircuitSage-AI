@@ -3,6 +3,17 @@ import base64
 import io
 import json
 import re
+from contextvars import ContextVar
+
+# Request-local metadata only. Never retain prompts, keys, or images.
+turn_info = ContextVar("turn_info", default=None)
+
+def record_usage(payload, model):
+    info=turn_info.get()
+    usage=payload.get("usage")
+    keys=("prompt_tokens","completion_tokens","total_tokens")
+    if info is not None and isinstance(usage,dict) and all(type(usage.get(k)) is int and usage[k]>=0 for k in keys):
+        info["usage"]={"model":model, **{k:usage[k] for k in keys}}
 from urllib.request import Request, urlopen
 from urllib.error import HTTPError
 from PIL import Image, ImageOps
@@ -45,7 +56,9 @@ def complete(key, messages):
     req.add_unredirected_header("Authorization","Bearer "+key)
     try:
         with urlopen(req,timeout=25) as response:
-            choice=json.load(response)["choices"][0]
+            payload=json.load(response)
+            record_usage(payload,model)
+            choice=payload["choices"][0]
             text=choice["message"]["content"].strip()
             if not text or choice.get("finish_reason")=="length" or "<think>" in text:
                 raise RuntimeError

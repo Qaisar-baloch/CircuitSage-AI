@@ -4,6 +4,14 @@ from circuitsage.pilot import SOURCES
 from v4.memory import detect, extract
 
 PARTS = [
+    ("INA219","Sensor","Current and power monitor","I²C interface","Shunt value and calibration"),
+    ("LM1117","Power","Low-dropout regulator","800 mA family","Fixed or adjustable variant and package"),
+    ("DRV8833","Driver","Dual H-bridge driver","Two bridges","Load type and protection status"),
+    ("ADS1115","Signal","Analog-to-digital converter","16 bit · I²C","Gain, input range and address"),
+    ("LM339","Signal","Voltage comparator","4 channels","Output pull-up and reference threshold"),
+    ("TPIC6B595","Logic","Power shift register","8 bit · low-side outputs","Load current and enable state"),
+    ("LM2904","Signal","Operational amplifier","2 channels","Input range and package suffix"),
+    ("TL072","Signal","JFET-input amplifier","2 channels","Supply range and input bias"),
     ("LM2596","Power","Step-down regulator","150 kHz · 3 A family","Feedback network, inductor and thermal limits"),
     ("LM7805","Power","Fixed linear regulator","5 V nominal","Headroom, package and heat dissipation"),
     ("LM317","Power","Adjustable linear regulator","Adjustable output","Feedback ratio and dropout"),
@@ -29,6 +37,19 @@ devices = list(profiles.values())
 DOCS = {key(s.model):(profiles[s.model],s.model,s.section,s.url,s.note) for s in SOURCES.values() if s.model in profiles}
 DOCS["UNOR3"]=("Arduino","UNO R3","Arduino · Hardware","https://docs.arduino.cc/hardware/uno-rev3/","UNO R3 uses the ATmega328P. Confirm the board revision before comparing logs.")
 DOCS["ARDUINOUNOR3"]=DOCS["UNOR3"]
+for name,slug,note in [
+    ("Mega 2560 Rev3","mega-2560","ATmega2560 board. Distinguish the USB interface from the main controller."),
+    ("Nano","nano","Classic Nano documentation only. Confirm the variant before using a pinout.")]:
+    label="Arduino "+name
+    DOCS[key(label)]=("Arduino",label,"Arduino · Hardware","https://docs.arduino.cc/hardware/"+slug+"/",note)
+
+def photo_parts(markings,answer):
+    """Only show exact catalog candidates also present in the screened answer."""
+    if not isinstance(markings,list):
+        return []
+    labels={m.upper() for m in markings[:8] if isinstance(m,str)}
+    return [p for p in components() if p["id"] in labels and
+            re.search(r"(?<![\w-])"+p["id"]+r"(?![\w-])",answer,re.I)][:4]
 
 def lookup(t):
     issue=t.messages[0]
@@ -38,6 +59,10 @@ def lookup(t):
     model=t.model.strip() or extract(issue).get("model","")
     if key(model)=="ESP32" and "devkitc" in issue.lower() and not t.model:model=""
     device=device or found
+    if not t.model and re.search(r"\bArduino Nano\s+(?:33|Every|ESP32|RP2040|R4|Matter|BLE)\b",issue,re.I):
+        return None
+    if not t.model and "arduino mega 2560 rev3" in issue.lower():
+        model="Arduino Mega 2560 Rev3"
     if not model:
         for q,a in zip(t.replies,t.messages[1:]):
             if "model" in q.lower() and key(a) in DOCS:
@@ -55,7 +80,7 @@ def lookup(t):
         return ref("Family guide","Espressif · ESP32 troubleshooting","https://docs.espressif.com/projects/esptool/en/latest/esp32/troubleshooting.html","Serial connection and boot mode are separate observations. Board revision is unconfirmed.")
     if device=="Raspberry Pi":
         return ref("Family guide","Raspberry Pi · Hardware","https://www.raspberrypi.com/documentation/computers/raspberry-pi.html","Match the board generation before interpreting indicators.")
-    if device in ("DC-DC converter",None) and not found or "Custom PCB" in selected or "DC-DC converter" in selected:
+    if (device in ("DC-DC converter",None) and not found) or "Custom PCB" in selected or "DC-DC converter" in selected:
         parts=[p for p in components() if re.search(r"(?<![\w-])"+p["id"]+r"(?![\w-])",issue+" "+model,re.I)]
         if len(parts)==1:
             p=parts[0]

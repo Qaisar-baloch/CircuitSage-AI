@@ -10,7 +10,8 @@ from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
 from circuitsage.consult import GROUPS,respond,hazard,STOP
 from circuitsage.history import History,pdf,passport
-from circuitsage.cloud import complete
+from circuitsage.cloud import complete,turn_info
+from v4.library import photo_parts
 from circuitsage.bench import LAB,simulate
 from circuitsage.pilot import SOURCES,Quote
 from circuitsage.rag.ingest import ingest_pdf
@@ -72,7 +73,12 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
         photo=base64.b64decode(t.photo,validate=True) if t.photo else None
         t=t.model_copy(update={"messages":[normalize(m) for m in t.messages]})
         ref=lookup(t)
-        answer,source,done=interview(t,x_groq if t.online else "",photo,ref)
+        info={}
+        token=turn_info.set(info)
+        try:
+            answer,source,done=interview(t,x_groq if t.online else "",photo,ref)
+        finally:
+            turn_info.reset(token)
         if source=="Safety" and t.language!="English":
             from circuitsage.languages import TEXT
             answer=TEXT[t.language][0]
@@ -83,7 +89,8 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
         facts=brief(t.messages,t.replies)
         if source=="Safety":
             answer+="\n"+("Ajeeb boo ka imkaan. " if t.language=="Roman Urdu" and "Unusual smell" in facts else "")+("Dobara na chalayein. Technician se safety aur repair ka jaiza lein. Koi part confirm nahi." if t.language=="Roman Urdu" else "Service assessment required before reuse. No component confirmed." if t.language=="English" else "دوبارہ استعمال سے پہلے ماہر سے معائنہ کروائیں۔")
-        return dict(reference=ref if stage!="Safety" else None,technical=technical(t,facts) if t.pro and stage!="Safety" else None,
+        return dict(usage=info.get("usage"),photoParts=photo_parts(info.get("markings"),answer) if photo and source.startswith("Groq") else [],
+                    reference=ref if stage!="Safety" else None,technical=technical(t,facts) if t.pro and stage!="Safety" else None,
                     answer=answer,source=source,done=done,stage=stage,facts=facts,identity=extract(t.messages[0]),evidence=evidence(facts),
                     detected=detect(t.messages[0]),quickReply=topic(answer) in ("power","lock","keys","odor","heat","start","outage","door") and not done)
     except ValueError as exc:

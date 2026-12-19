@@ -1,7 +1,7 @@
 """Conversation policy shared by all categories and modes."""
 import json
 import re
-from .cloud import complete, photo_url, RISK, ACTION, STOP
+from .cloud import complete, photo_url, RISK, ACTION, STOP, turn_info
 
 GROUPS = {
     "Home appliances": ["Refrigerator","Washing machine","Air conditioner","Microwave","Water dispenser"],
@@ -103,6 +103,8 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
             history.extend([dict(role="user",content=m),dict(role="assistant",content=r)])
         last = messages[-1]
         if photo:
+            system_extra = (" For PCB images, separate visible facts from possible functions. Give location and exact legible IC markings in text. Also include JSON field markings, an array of only clearly readable part numbers, excluding serial numbers, designators, guesses and partial labels. If unclear use [] and ask for an existing cropped photo. Never diagnose electrical failure from appearance or suggest getting access to internals.")
+            history[0]["content"] += system_extra
             history[0]["content"] += " For photos, report visible details and exact readable text first in the JSON text field. Do not infer the meaning of any code without verified documentation. Ask one short question about a past observation. Do not give commands. Output plain JSON only, no Markdown."
             last = [dict(type="text",text=last),dict(type="image_url",image_url={"url":photo_url(photo)})]
         raw = complete(key,history+[dict(role="user",content=last)])
@@ -114,9 +116,13 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
             if decision not in ("ask","assess") or not answer or ACTION.search(answer) or BLOCK.search(answer) or "://" in answer or "gsk_" in answer:
                 raise ValueError
             if decision=="assess":
+                if photo and turn_info.get() is not None:
+                    turn_info.get()["markings"]=data.get("markings",[])
                 tip = TEXT[language][-1] if language in TEXT else TIPS.get(data.get("tip"),TIPS["service"])
                 return answer+"\n\n"+tip, "Groq · preliminary",True
             if not finish and answer not in replies:
+                if photo and turn_info.get() is not None:
+                    turn_info.get()["markings"]=data.get("markings",[])
                 return answer,"Groq",False
         except (ValueError,TypeError,KeyError,AttributeError):
             if hazard(raw) or raw.strip().upper()=="STOP":

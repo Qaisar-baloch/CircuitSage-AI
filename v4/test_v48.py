@@ -46,10 +46,41 @@ class Studio48(unittest.TestCase):
 
     def test_parts(self):
         parts=catalog()["parts"]
-        self.assertEqual(len(set(p["id"] for p in parts)),12)
+        self.assertEqual(len(set(p["id"] for p in parts)),20)
         for p in parts:
             self.assertEqual(ask(p["id"],device="Custom PCB")["reference"]["url"],p["url"])
         self.assertIsNone(ask("LM3580",device="Custom PCB")["reference"])
+
+    def test_boards(self):
+        for label in ("Arduino Mega 2560 Rev3","Arduino Nano"):
+            self.assertIn(label,ask(label+" boot problem")["reference"]["title"])
+        self.assertIsNone(ask("Arduino Nano 33 BLE")["reference"])
+
+    def test_image_matches(self):
+        from v4.library import photo_parts
+        self.assertEqual(photo_parts(["LM358"],"LM358P or LM358-1"),[])
+        self.assertEqual(photo_parts("LM358","LM358"),[])
+        self.assertEqual(photo_parts(["LM358"],"unclear"),[])
+
+    @patch("circuitsage.cloud.urlopen")
+    def test_vision_usage(self,request):
+        import base64,io,json
+        from PIL import Image
+        from circuitsage.cloud import turn_info
+        buf=io.BytesIO()
+        Image.new("RGB",(80,80),"green").save(buf,"PNG")
+        payload=dict(usage=dict(prompt_tokens=250,completion_tokens=45,total_tokens=295),
+                     choices=[dict(message=dict(content=json.dumps(dict(decision="ask",text="LM358 near U2. What was observed?",markings=["LM358","LM339"]))))])
+        request.return_value.__enter__.return_value.read.return_value=json.dumps(payload).encode()
+        t=Turn(device="Custom PCB",messages=["Identify this board"],replies=[],online=True,photo=base64.b64encode(buf.getvalue()).decode(),consent=True)
+        result=turn(t,"gsk_mock")
+        self.assertEqual(result["usage"]["total_tokens"],295)
+        self.assertEqual([x["id"] for x in result["photoParts"]],["LM358"])
+        self.assertIsNone(turn_info.get())
+        self.assertIsNone(ask("fridge")["usage"])
+        self.assertEqual(request.call_count,1)
+        self.assertEqual(turn(t.model_copy(update={"messages":["smoke from PCB"]}),"gsk_mock")["photoParts"],[])
+        self.assertEqual(request.call_count,1)
 
     @patch("circuitsage.consult.complete",return_value='{"decision":"ask","text":"Which mode was active?"}')
     def test_budget(self,call):

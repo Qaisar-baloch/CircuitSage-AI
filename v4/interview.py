@@ -107,7 +107,9 @@ def interview(t,key,photo,ref=None):
             if photo and micro and s.startswith("Groq") and d and not plan[2]:
                 return a+"\n"+plan[0],"Groq + local",False
             if micro and d and s.startswith("Groq") and not plan[2] and n<12: return plan
-            if s=="Safety" or (s.startswith("Groq") and (not d or n>minimum)):
+            if photo and s.startswith("Groq") and d and n<=minimum and not t.quick:
+                return a+"\n"+say("What symptom led to this photo?","Is tasveer se mutaliq kya masla dekha tha?","کیا مسئلہ دیکھا تھا؟"),"Groq + local",False
+            if s=="Safety" or (s.startswith("Groq") and (photo or not d or n>minimum)):
                 return a,s,d
         except ValueError as exc:
             if photo or "withheld" not in str(exc): raise
