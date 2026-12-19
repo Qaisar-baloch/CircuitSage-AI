@@ -5,7 +5,7 @@ from uuid import uuid4
 from typing import Literal
 ROOT=Path(__file__).resolve().parents[1]
 sys.path.extend([str(ROOT/"src"),str(ROOT/"work/lib")])
-from fastapi import FastAPI, HTTPException, Header, Response
+from fastapi import Request, FastAPI, HTTPException, Header, Response
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel,Field
 from circuitsage.consult import GROUPS,respond,hazard,STOP
@@ -37,7 +37,7 @@ class Turn(BaseModel):
 
 @app.get("/api/catalog")
 def catalog():
-    return dict(groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
+    return dict(hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
 
 @app.post("/api/vision")
 def vision(x_groq:str=Header()):
@@ -133,7 +133,7 @@ class Record(BaseModel):
     outcome:str="Unresolved"
 
 @app.post("/api/report/{kind}")
-def export(kind:Literal["save","pdf","html"],r:Record,x_vault:str=Header("")):
+def export(kind:Literal["save","pdf","html"],r:Record,x_vault:str=Header(""),member_request:Request=None):
     if "gsk_" in r.model_dump_json() or len(r.model_dump_json())>40000:
         raise HTTPException(400,"Remove secrets or shorten report.")
     qty,part,labour,fees,replacement=r.prices
@@ -151,7 +151,9 @@ def export(kind:Literal["save","pdf","html"],r:Record,x_vault:str=Header("")):
     if facts: report["Recorded observations"]="\n".join(f"{k} — {v}" for k,v in facts.items())
     if evidence(facts): report["Evidence"]="\n".join(evidence(facts))+"\n"+report["Evidence"]
     if kind=="save":
-        db.save(vault(x_vault),report)
+        if member_request and member_request.url.path=="/api/member/report/save":
+            accounts.save(member_request,"history",report["Case"],report)
+        else: db.save(vault(x_vault),report)
         return report
     return Response(pdf(report) if kind=="pdf" else passport(report),media_type="application/pdf" if kind=="pdf" else "text/html")
 
@@ -186,5 +188,40 @@ def drafts(x_vault:str=Header("")):
 def discard(cid:str,x_vault:str=Header("")):
     with closing(storage()) as c,c:
         return {"deleted":c.execute("DELETE FROM workspaces WHERE person=? AND id=?",(owner(vault(x_vault)),cid)).rowcount}
+
+from fastapi import Request
+from fastapi.responses import JSONResponse
+from fastapi.exceptions import RequestValidationError
+@app.exception_handler(RequestValidationError)
+async def invalid(req,exc):
+    return JSONResponse({"detail":"Invalid input. Check field length and format."},422)
+from v4 import accounts
+app.include_router(accounts.router)
+
+@app.middleware("http")
+async def protect(req,call_next):
+    path=req.url.path
+    if path.startswith("/api/member/") and req.method!="GET" and req.headers.get("x-cs-client")!="studio":
+        return JSONResponse({"detail":"Invalid origin"},403)
+    if accounts.hosted and path.startswith("/api/"):
+        if path.startswith(("/api/history","/api/workspace","/api/report/save")):
+            return JSONResponse({"detail":"Sign in to save."},403)
+        if int(req.headers.get("content-length") or 0)>22000000:
+            return JSONResponse({"detail":"File too large"},413)
+    response=await call_next(req)
+    response.headers["Cache-Control"]="no-store"
+    response.headers["X-Content-Type-Options"]="nosniff"
+    response.headers["X-Frame-Options"]="DENY"
+    return response
+
+@app.post("/api/member/workspace")
+def account_case(d:Draft,req:Request):
+    if d.id=="profile":raise HTTPException(400)
+    return accounts.save(req,"workspace",d.id,d.model_dump())
+
+@app.post("/api/member/report/save")
+def account_passport(r:Record,req:Request):
+    report=export("save",r,member_request=req)
+    return report
 
 app.mount("/",StaticFiles(directory=ROOT/"v4/public",html=True),name="ui")

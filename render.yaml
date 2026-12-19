@@ -1,0 +1,13 @@
+services:
+  - type: web
+    name: circuitsage-studio
+    branch: preview/studio
+    runtime: docker
+    plan: free
+    healthCheckPath: /api/catalog
+    autoDeploy: false
+    envVars:
+      - key: CS_HOSTED
+        value: "1"
+      - key: CS_DATABASE_URL
+        sync: false

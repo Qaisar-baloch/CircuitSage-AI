@@ -62,3 +62,8 @@ button:focus-visible{outline:3px solid #34b99b;outline-offset:2px}
 .grid2>*{min-width:0;overflow-wrap:anywhere}
 @media(max-width:780px){.scope{display:none}.grid2{grid-template-columns:1fr}.examples strong{overflow-wrap:anywhere}.body{gap:16px}}
 @media(prefers-reduced-motion:reduce){.examples button:hover{transform:none}}
+
+.account{max-width:570px;margin:auto}.account .hero{border-radius:20px 20px 0 0;justify-content:space-between}.account .panel{border-radius:0 0 20px 20px;padding:clamp(18px,4vw,36px)}.account .seg{margin-bottom:24px}.account .primary{margin-top:16px}.account label{margin-top:16px}.account input{min-height:44px}.account p{font-size:14px}.account h1{overflow-wrap:anywhere}
+header{position:sticky;top:0;z-index:5}.rail .panel{border-top:3px solid var(--accent)}.answer{border-left:3px solid var(--accent)}.answer>div{min-width:0;overflow-wrap:anywhere}.panel p,.me{overflow-wrap:anywhere}.brand{margin-bottom:12px}
+@media(min-width:1051px){.rail{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 106px);overflow:auto}.body{max-width:1510px}.hero{padding:clamp(24px,3vw,48px)}}
+@media(max-width:780px){.rail .safe{display:block;padding:10px;margin:6px 0}.rail .safe p{display:block;margin:4px 0}.rail{margin-bottom:0}.account{width:100%}header{position:static}}

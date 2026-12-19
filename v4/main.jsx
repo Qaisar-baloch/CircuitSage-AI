@@ -1,11 +1,16 @@
 import React,{useState as S,useEffect as E,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
-import {Activity,MessageSquare,Microscope,History,Settings,Sun,Moon,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,PanelRight,ChevronRight,Refrigerator,Monitor,Cpu,Sparkles,FileText,Check,BookOpen} from 'lucide-react'
-const menus=[['Assistant',MessageSquare],['Workshop',BookOpen],['Virtual Lab',Microscope],['History',History],['Connection',Settings]]
+import {UserRound,Activity,MessageSquare,Microscope,History,Settings,Sun,Moon,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,PanelRight,ChevronRight,Refrigerator,Monitor,Cpu,Sparkles,FileText,Check,BookOpen} from 'lucide-react'
+const menus=[['Assistant',MessageSquare],['Workshop',BookOpen],['Virtual Lab',Microscope],['History',History],['Account',UserRound],['Connection',Settings]]
 const examples=[['Refrigerator','Home appliances','Fridge isn’t cooling',Refrigerator],['LED monitor','TV, audio & displays','Screen stays black',Monitor],['ESP32','Boards & instruments','Board won’t boot',Cpu]]
 const money=x=>x==null?'Unknown':'PKR '+x.toLocaleString('en-US')
+let account=null,hosted=false
 async function api(url,data,headers={},method=data?'POST':'GET'){
- const r=await fetch('/api/'+url,{method,headers:{'Content-Type':'application/json',...headers},body:data?JSON.stringify(data):undefined})
+ if(/^(workspace|history|report\/save)(\/|$)/.test(url)){
+ if(account){url='member/'+url;headers={'X-Account':account.name}}
+ else if(hosted){if(method==='GET')return [];throw Error('Sign in before saving.')}
+ }
+ const r=await fetch('/api/'+url,{method,headers:{'Content-Type':'application/json','X-CS-Client':'studio',...headers},body:data?JSON.stringify(data):undefined})
  if(!r.ok){let msg=await r.json().catch(()=>({})); throw Error(typeof msg.detail==='string'?msg.detail:'Request failed. Check your inputs.')}
  return r.headers.get('Content-Type').includes('json')?r.json():r.blob()
 }
@@ -13,9 +18,11 @@ function file64(f){return new Promise((ok,no)=>{const reader=new FileReader();re
 function App(){
  const [catalog,C]=S(null),[page,P]=S('Assistant'),[dark,D]=S(false),[group,G]=S('Auto'),[device,V]=S('Auto'),[model,M]=S(''),[pro,R]=S(false),[quick,Q]=S(false),[lang,L]=S('Roman Urdu'),[log,T]=S([]),[input,I]=S(''),[err,X]=S(''),[busy,B]=S(false),[photo,F]=S(null),[consent,K]=S(false),[key,A]=S(''),[secret,H]=S(''),[free,J]=S(false),[demo,Y]=S(false),[prices,U]=S(['1','','','','']),[sources,Z]=S(''),[manual,W]=S(null),[query,N]=S(''),[outcome,O]=S('Unresolved'),[history,List]=S([]),[token,Token]=S(()=>sessionStorage.csVault||crypto.randomUUID()),[restore,Restore]=S(''),[saved,Save]=S(false),[step,Step]=S(0),[board,Board]=S(0),[lab,Lab]=S(null),[vision,Vision]=S(false)
  const [id,Id]=S(()=>crypto.randomUUID()),[profile,Profile]=S(null),[name,Name]=S(''),[cases,Cases]=S([]),[used,Used]=S(''),[offset,Offset]=S(0),[seed,Seed]=S(7)
+ const [username,Username]=S(''),[password,Password]=S(''),[register,Register]=S(false)
+ function signout(){perform(async()=>{if(account)await api('member/logout',{});sessionStorage.removeItem('csVault');location.reload()})}
  const active=log.slice(offset),usedCost=used===''?null:Number(used)
  function refresh(k){return api('workspace',null,{'X-Vault':k}).then(rows=>{const user=rows.find(x=>x.id==='profile')?.body;Profile(user);Cases(rows.filter(x=>x.id!=='profile'));if(user&&!log.length&&page!=='History')R(user.pro)})}
- E(()=>{refresh(token).catch(e=>X(e.message))},[token])
+
  function persist(entries,extra={}){return api('workspace',{id,body:{group,device,model,pro,quick,lang,log:entries,prices,used,outcome,offset,sources,demo,date:new Date().toLocaleDateString(),...extra}},vault)}
  function resume(row){fresh();const x=row.body;Id(row.id);G(x.group);V(x.device);M(x.model);R(x.pro);Q(x.quick);L(x.lang);T(x.log);U(x.prices);Used(x.used);O(x.outcome);Z(x.sources);Y(x.demo);Offset(x.offset)}
  const upload=useRef(),bottom=useRef()
@@ -23,7 +30,7 @@ function App(){
  const values=prices.map(x=>x===''?null:Number(x)),[qty,part,labor,fees,repl]=values
  const total=values.slice(0,4).includes(null)?null:qty*part+labor+fees
  const target=[group,device,model].filter(x=>x&&x!=='Auto').join(' / ')||'Auto'
- E(()=>{api('catalog').then(C).catch(e=>X(e.message))},[])
+ E(()=>{Promise.all([api('catalog'),api('member/me')]).then(([cat,user])=>{account=user;hosted=cat.hosted;C(cat);return refresh(token)}).catch(e=>X(e.message))},[])
  E(()=>{sessionStorage.csVault=token;if(page==='History'){refresh(token).catch(e=>X(e.message))}if(page==='History')api('history',null,vault).then(List).catch(e=>X(e.message))},[page,token])
  E(()=>{if(page==='Virtual Lab')api('lab?seed='+seed+'&step='+step+'&board='+board).then(Lab)},[step,board,page,seed])
  E(()=>{if(log.length)bottom.current?.scrollIntoView({block:'nearest'})},[log])
@@ -57,9 +64,9 @@ function App(){
  if(!catalog)return <p>{err||'Opening CircuitSage…'}</p>
  const select=(label,value,opts,set,disabled=false)=><label>{label}<select aria-label={label} disabled={disabled||busy} value={value} onChange={e=>set(e.target.value)}>{opts.map(o=><option key={o}>{o}</option>)}</select></label>
  return <div className={dark?'shell dark':'shell'}>
- <aside><div className="brand"><Activity/>CircuitSage</div><small>V4.4 · STUDIO PREVIEW</small><button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button><small>{profile?'AUTO-SAVE ON':'GUEST · HISTORY FOR PROFILE'}</small>
+ <aside><div className="brand"><Activity/>CircuitSage</div><small>STUDIO · 4.5</small><button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button><small>{profile?'AUTO-SAVE ON':'GUEST · SIGN IN TO SAVE'}</small>
  {menus.map(([n,Icon])=><button key={n} className={page===n?'active':''} onClick={()=>{P(n);X('')}}><Icon/>{n}</button>)}
- <footer><small>PAKISTAN PILOT</small><button onClick={()=>P('Connection')}><i className={online?'on':''}/>{online?'Groq connected':'Local only · Connect Groq'}</button></footer></aside>
+ <footer><button onClick={()=>P("Account")}><UserRound/>{account?.name||"Sign in"}</button><small>PAKISTAN PILOT</small><button onClick={()=>P('Connection')}><i className={online?'on':''}/>{online?'Groq connected':'Local only · Connect Groq'}</button></footer></aside>
  <main><header><b>{page}</b><div className="seg">{['Consumer','Professional'].map((m,i)=><button disabled={busy} key={m} className={+pro===i?'sel':''} onClick={()=>R(!!i)}>{m}</button>)}</div>
  {select('',lang,['English','Roman Urdu','اردو'],L)}<button aria-label="Theme" onClick={()=>D(!dark)}>{dark?<Sun/>:<Moon/>}</button></header>
  {err&&<div role="alert">{err}</div>}
@@ -98,8 +105,16 @@ function App(){
 {lab.ranks.map(([n,w])=><div key={n}><p>{n} · {(100*w).toFixed(1)}%</p><progress value={w} max="1"/></div>)}
 {lab.steps.map(([n,y])=><p key={n}>{n} — {y?'Yes':'No'}</p>)}
 {lab.fault?<h2>Simulated fault · {lab.fault}</h2>:<button className="primary" onClick={()=>Step(step+1)}>Reveal clue {step+1} of 3</button>}<button onClick={()=>Step(0)}>Reset</button></div></>}
+ {page==='Account'&&<div className="account"><div className="hero"><div><small>CIRCUITSAGE / ACCOUNT</small><h1>{account?account.name:'Your repair records'}</h1><p>{hosted?'Private account workspace':'Local account · saved on this computer'}</p></div><UserRound size={52}/></div>
+ {account?<div className="panel"><h2>{account.pro?'Professional':'Consumer'} workspace</h2><p>{cases.length} saved conversations · Session expires after 8 hours.</p><button className="primary" onClick={()=>P('History')}>View history</button><button onClick={signout}>Sign out</button></div>:<form className="panel" onSubmit={e=>{e.preventDefault();if(locked&&!confirm('Signing in resets this workspace. Save guest work first. Continue?'))return;perform(async()=>{await api('member/auth/'+(register?'register':'login'),{name:username,password,pro});Password('');location.reload()})}}>
+ <div className="seg"><button type="button" className={!register?'sel':''} onClick={()=>Register(false)}>Sign in</button><button type="button" className={register?'sel':''} onClick={()=>Register(true)}>Create account</button></div>
+ <label>Username<input autoComplete="username" required pattern="[a-zA-Z0-9_\-]{3,32}" value={username} onChange={e=>Username(e.target.value)}/></label>
+ <label>Password<input type="password" autoComplete={register?'new-password':'current-password'} required minLength={12} maxLength={128} value={password} onChange={e=>Password(e.target.value)}/></label>
+ <p>{register?'Use 3–32 letters, numbers, underscores or hyphens. Choose a unique password of at least 12 characters. No password reset yet. Your selected mode will be saved.':'Enter your account details. Legacy recovery keys still work under History on your original computer.'}</p>
+ <button disabled={busy} className="primary">{register?'Register and sign in':'Continue'} <ArrowUp/></button></form>}</div>}
 {page==='History'&&<><h1>Repair history</h1>
-<div className="panel">{profile?<><h2>{profile.name} · {profile.pro?'Professional':'Consumer'}</h2><p>Auto-save active on this computer. Save your recovery key privately.</p><button disabled={busy} onClick={()=>{sessionStorage.removeItem('csVault');location.reload()}}>Sign out</button></>:<><h2>Local profile</h2><input placeholder="Display name" value={name} maxLength={50} onChange={e=>Name(e.target.value)}/><p>Uses your selected mode. Saves future chat text on this computer. Anyone with your recovery key can access it.</p><button className="primary" disabled={!name.trim()||busy} onClick={()=>perform(async()=>{await api('workspace',{id:'profile',body:{name,pro}},vault);if(locked)await persist(log);await refresh(token)})}>Create profile</button></>}</div><p>Saved on this computer. Keep your key private to reopen cases after closing the tab.</p><details className="panel"><summary>Recovery key</summary><p>{token}</p><input type="password" placeholder="Previous recovery key" value={restore} onChange={e=>Restore(e.target.value)}/><button onClick={()=>perform(async()=>{const r=await api('history',null,{'X-Vault':restore});const rows=await api('workspace',null,{'X-Vault':restore});if(!r.length&&!rows.length)throw Error('No matching records');fresh();P("History");A("");H("");Vision(false);Token(restore);R(!!rows.find(x=>x.id==="profile")?.body.pro);Restore('');List(r)})}>Restore</button></details>
+{account?<div className="line"><b>{account.name} · Private records</b><button onClick={signout}>Sign out</button></div>:hosted?<button className="primary" onClick={()=>P("Account")}>Sign in to save</button>:<><div className="panel">{profile?<><h2>{profile.name} · {profile.pro?'Professional':'Consumer'}</h2><p>Auto-save active on this computer. Save your recovery key privately.</p><button disabled={busy} onClick={()=>{sessionStorage.removeItem('csVault');location.reload()}}>Sign out</button></>:<><h2>Local profile</h2><input placeholder="Display name" value={name} maxLength={50} onChange={e=>Name(e.target.value)}/><p>Uses your selected mode. Saves future chat text on this computer. Anyone with your recovery key can access it.</p><button className="primary" disabled={!name.trim()||busy} onClick={()=>perform(async()=>{await api('workspace',{id:'profile',body:{name,pro}},vault);if(locked)await persist(log);await refresh(token)})}>Create profile</button></>}</div><p>Saved on this computer. Keep your key private to reopen cases after closing the tab.</p><details className="panel"><summary>Recovery key</summary><p>{token}</p><input type="password" placeholder="Previous recovery key" value={restore} onChange={e=>Restore(e.target.value)}/><button onClick={()=>perform(async()=>{const r=await api('history',null,{'X-Vault':restore});const rows=await api('workspace',null,{'X-Vault':restore});if(!r.length&&!rows.length)throw Error('No matching records');fresh();P("History");A("");H("");Vision(false);Token(restore);R(!!rows.find(x=>x.id==="profile")?.body.pro);Restore('');List(r)})}>Restore</button></details>
+</>}
 <h2>Conversations</h2>{cases.map(row=><div key={row.id} className="panel"><b>{row.body.device} · {row.body.model} · {row.body.date}</b><p>{row.body.log[0].msg}</p><button disabled={busy} className="primary" onClick={()=>resume(row)}>Resume case</button><button disabled={busy} onClick={()=>perform(async()=>{if(confirm('Delete conversation? Saved passports remain separate.')){await api('workspace/'+row.id,null,vault,'DELETE');if(id===row.id){fresh();P('History')}await refresh(token)}})}>Delete chat</button></div>)}<h2>Passport snapshots</h2>{!history.length&&<p>No saved cases in this session.</p>}{history.map(r=><details key={r.Case} className="panel"><summary>{r.Model} · {r.Device} · {r['Generated UTC'].slice(0,10)}</summary>{Object.entries(r).map(([k,v])=><p key={k}><b>{k}</b><br/>{String(v)}</p>)}<button onClick={()=>{if(confirm('Delete this saved case?'))perform(async()=>{await api('history/'+r.Case,null,vault,'DELETE');List(history.filter(x=>x!==r))})}}>Delete case</button></details>)}</>}
 {page==='Connection'&&<><h1>Groq AI</h1><div className="panel">{key?<><p>Chat connected · GPT-OSS 20B</p><button onClick={()=>perform(async()=>{await api('vision',{},auth);Vision(true)})}>Test vision with a blue square</button>{vision&&<p>Blue square identified</p>}<button onClick={()=>{A('');Vision(false);J(false);F(null)}}>Disconnect</button></>:<><p>Optional. Chat shares the case and conversation with Groq. Photos require separate approval. Keys stay in memory.</p><input type="password" placeholder="Groq API key" value={secret} onChange={e=>H(e.target.value)}/><label><input type="checkbox" checked={free} onChange={e=>J(e.target.checked)}/> I verified Free Plan with billing disabled and agree to share chat text.</label><button disabled={!secret||!free||busy} className="primary" onClick={()=>perform(async()=>{await api('connect',{}, {'X-Groq':secret.trim()});A(secret.trim());H('');P('Assistant')})}>Test connection</button></>}</div></>}
 </section>
