@@ -1,5 +1,6 @@
 import React,{useState as S,useEffect as E,useRef} from 'react'
 import {createRoot} from 'react-dom/client'
+import {Menu,X as CloseIcon} from 'lucide-react'
 import {UserRound,Activity,MessageSquare,Microscope,History,Settings,Sun,Moon,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,PanelRight,ChevronRight,Refrigerator,Monitor,Cpu,Sparkles,FileText,Check,BookOpen} from 'lucide-react'
 const menus=[['Assistant',MessageSquare],['Workshop',BookOpen],['Virtual Lab',Microscope],['History',History],['Account',UserRound],['AI settings',Settings]]
 const examples=[['Refrigerator','Home appliances','Fridge isn’t cooling',Refrigerator],['LED monitor','TV, audio & displays','Screen stays black',Monitor],['ESP32','Boards & instruments','Board won’t boot',Cpu]]
@@ -16,6 +17,14 @@ async function api(url,data,headers={},method=data?'POST':'GET'){
 }
 function file64(f){return new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})}
 function App(){
+ const drawer=useRef(null)
+ const [compact,Compact]=S(()=>window.matchMedia('(max-width:1050px)').matches)
+ E(()=>{
+   const size=window.matchMedia('(max-width:1050px)')
+   const resize=()=>{drawer.current?.close();Compact(size.matches)}
+   size.addEventListener('change',resize)
+   return ()=>size.removeEventListener('change',resize)
+ },[])
  const [catalog,C]=S(null),[page,P]=S('Assistant'),[dark,D]=S(false),[group,G]=S('Auto'),[device,V]=S('Auto'),[model,M]=S(''),[pro,R]=S(false),[quick,Q]=S(false),[lang,L]=S('Roman Urdu'),[log,T]=S([]),[input,I]=S(''),[err,X]=S(''),[busy,B]=S(false),[photo,F]=S(null),[consent,K]=S(false),[key,A]=S(''),[secret,H]=S(''),[free,J]=S(false),[demo,Y]=S(false),[prices,U]=S(['1','','','','']),[sources,Z]=S(''),[manual,W]=S(null),[query,N]=S(''),[outcome,O]=S('Unresolved'),[history,List]=S([]),[token,Token]=S(()=>sessionStorage.csVault||crypto.randomUUID()),[restore,Restore]=S(''),[saved,Save]=S(false),[step,Step]=S(0),[board,Board]=S(0),[lab,Lab]=S(null),[vision,Vision]=S(false)
  const [id,Id]=S(()=>crypto.randomUUID()),[profile,Profile]=S(null),[name,Name]=S(''),[cases,Cases]=S([]),[used,Used]=S(''),[offset,Offset]=S(0),[seed,Seed]=S(7)
  const [username,Username]=S(''),[password,Password]=S(''),[register,Register]=S(false)
@@ -80,11 +89,18 @@ function App(){
  let rec=new Speech();rec.lang=lang==='English'?'en-PK':'ur-PK';rec.onresult=e=>I(e.results[0][0].transcript);rec.onerror=()=>X('Voice unavailable. Type instead.');rec.start()}
  if(!catalog)return <p>{err||'Opening CircuitSage…'}</p>
  const select=(label,value,opts,set,disabled=false)=><label>{label}<select aria-label={label} disabled={disabled||busy} value={value} onChange={e=>set(e.target.value)}>{opts.map(o=><option key={o}>{o}</option>)}</select></label>
+ const label=n=>n==='Account'&&!account?'Sign in':n
+ const brand=<div className="brand"><Activity/>CircuitSage</div>
+ const navigation=<aside aria-label="Main navigation">
+ <div className="navTitle">{brand}{compact&&<button aria-label="Close menu" onClick={()=>drawer.current.close()}><CloseIcon/></button>}</div>
+ <button className="new" disabled={busy} onClick={()=>{drawer.current?.close();fresh()}}><Plus/>New case</button>
+ <small>{profile?'AUTO-SAVE ON':'GUEST'}</small>
+ {menus.map(([n,Icon])=><button key={n} aria-current={page===n?'page':undefined} className={page===n?'active':''} onClick={()=>{drawer.current?.close();P(n);X('')}}><Icon/>{label(n)}</button>)}
+ <footer><small>PAKISTAN PILOT · 4.6</small><div className="navStatus"><i className={online?'on':''}/>{online?'AI enabled':'Local guide'}</div></footer></aside>
  return <div className={dark?'shell dark':'shell'}>
- <aside><div className="brand"><Activity/>CircuitSage</div><small>STUDIO · 4.6</small><button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button><small>{profile?'AUTO-SAVE ON':'GUEST · SIGN IN TO SAVE'}</small>
- {menus.map(([n,Icon])=><button key={n} className={page===n?'active':''} onClick={()=>{P(n);X('')}}><Icon/>{n}</button>)}
- <footer><button onClick={()=>P("Account")}><UserRound/>{account?.name||"Sign in"}</button><small>PAKISTAN PILOT</small><button onClick={()=>P('AI settings')}><i className={online?'on':''}/>{online?'AI enabled':'Local guide · AI settings'}</button></footer></aside>
- <main><header><b>{page}</b><div className="seg">{['Consumer','Professional'].map((m,i)=><button disabled={busy} key={m} className={+pro===i?'sel':''} onClick={()=>R(!!i)}>{m}</button>)}</div>
+ {compact?<><div className="mobileBar"><button aria-label="Open menu" aria-haspopup="dialog" aria-controls="navigation" onClick={()=>drawer.current.showModal()}><Menu/></button>{brand}<button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button></div>
+ <dialog id="navigation" ref={drawer} aria-label="CircuitSage menu" onClick={e=>{if(e.target===e.currentTarget)drawer.current.close()}}>{navigation}</dialog></>:navigation}
+ <main><header><b>{label(page)}</b><div className="seg">{['Consumer','Professional'].map((m,i)=><button disabled={busy} key={m} className={+pro===i?'sel':''} onClick={()=>R(!!i)}>{m}</button>)}</div>
  {select('',lang,['English','Roman Urdu','اردو'],L)}<button aria-label="Theme" onClick={()=>D(!dark)}>{dark?<Sun/>:<Moon/>}</button></header>
  {err&&<div role="alert">{err}</div>}
  <div className="body"><section>

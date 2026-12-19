@@ -67,3 +67,32 @@ button:focus-visible{outline:3px solid #34b99b;outline-offset:2px}
 header{position:sticky;top:0;z-index:5}.rail .panel{border-top:3px solid var(--accent)}.answer{border-left:3px solid var(--accent)}.answer>div{min-width:0;overflow-wrap:anywhere}.panel p,.me{overflow-wrap:anywhere}.brand{margin-bottom:12px}
 @media(min-width:1051px){.rail{position:sticky;top:96px;align-self:start;max-height:calc(100vh - 106px);overflow:auto}.body{max-width:1510px}.hero{padding:clamp(24px,3vw,48px)}}
 @media(max-width:780px){.rail .safe{display:block;padding:10px;margin:6px 0}.rail .safe p{display:block;margin:4px 0}.rail{margin-bottom:0}.account{width:100%}header{position:static}}
+
+.navTitle,.navStatus,.mobileBar{display:flex;align-items:center;gap:8px}
+.navTitle{justify-content:space-between;margin-bottom:12px}
+.navTitle .brand,.mobileBar .brand{margin:0}
+.navStatus{padding:10px;font-size:14px}
+aside{overflow-y:auto}
+aside>button{flex-shrink:0}
+@media(max-width:1050px){
+ .shell{display:block}
+ .mobileBar{position:sticky;top:0;z-index:8;background:#102238;color:white;padding:8px 12px;min-height:60px}
+ .mobileBar .brand{font-size:20px;gap:6px}
+ .mobileBar .new{margin:0 0 0 auto;white-space:nowrap}
+ .mobileBar button,.navTitle button{min-width:44px;min-height:44px;justify-content:center}
+ .mobileBar button:first-child svg,.navTitle button svg{width:24px;height:24px}
+ header{position:static}
+ #navigation{position:fixed;inset:0 auto 0 0;margin:0;padding:0;border:0;width:min(310px,88vw);max-width:100%;height:100dvh;max-height:100dvh;background:#102238}
+ #navigation::backdrop{background:rgb(5 18 35 / 58%)}
+ body:has(#navigation[open]){overflow:hidden}
+ #navigation aside{height:100%;flex-direction:column;align-items:stretch;padding:16px 18px max(16px,env(safe-area-inset-bottom))}
+ #navigation aside small,#navigation footer{display:block}
+ #navigation aside button{min-height:44px}
+ #navigation .new{display:none}
+}
+@media(max-width:400px){
+ .mobileBar{padding-inline:6px;gap:4px}
+ .mobileBar .brand{font-size:18px}
+ .mobileBar .new,header button,header select{padding-inline:6px;font-size:12px}
+ header .seg{gap:0}
+}
