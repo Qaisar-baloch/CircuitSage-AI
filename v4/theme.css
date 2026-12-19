@@ -48,3 +48,17 @@ label{display:block;color:var(--muted);font-size:13px;font-weight:600;margin-bot
 .grid2{display:grid;grid-template-columns:1fr 1fr;gap:12px}progress{width:100%;accent-color:var(--accent)}
 @media(max-width:1050px){.shell{grid-template-columns:1fr}aside{position:static;height:auto;flex-direction:row;overflow:auto;align-items:center;padding:10px}aside small,footer{display:none}.brand,.new{margin:0}aside button{white-space:nowrap}}
 @media(max-width:780px){.body{display:flex;flex-direction:column;padding:15px}.rail{order:-1}.rail .panel{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px;margin:0}.rail .line,.rail p,.rail b,.safe,.chip,header>b{display:none}.rail label{min-width:0;margin:0}.rail button{font-size:12px;padding:5px}.rail .seg{align-self:center}header{height:auto;flex-wrap:wrap;justify-content:space-between;padding:8px;gap:4px}.hero{padding:20px}.examples button{padding:9px;font-size:12px}.examples{gap:6px}.examples span{display:none}.composer span{display:none}.composer .primary{margin-left:auto}.seg button{padding:6px}.shell{display:block}}
+
+aside{background:linear-gradient(165deg,#102a42,#0a1a2c 80%)}
+.hero{background:radial-gradient(ellipse at 92% 40%,#106760,transparent 58%),linear-gradient(125deg,#10243b,#0d394a);position:relative;isolation:isolate}
+.hero:before{content:"";position:absolute;inset:0;z-index:-1;background:radial-gradient(#9af7df40 1px,transparent 1px) 0 0/16px 16px;mask-image:linear-gradient(90deg,transparent 28%,black)}
+.scope{width:30%;flex:none;filter:drop-shadow(0 0 9px #57ffd982)}
+.hero h1{letter-spacing:-.045em;font-size:clamp(30px,3vw,48px);line-height:1.12}
+.panel,.examples button,.composer,.answer{box-shadow:0 6px 20px #06243807}
+.examples button{transition:transform .18s,border-color .18s}
+.examples button:hover{transform:translateY(-3px);border-color:var(--accent)}
+.composer:focus-within{box-shadow:0 0 0 3px #23b99733;border-color:var(--accent)}
+button:focus-visible{outline:3px solid #34b99b;outline-offset:2px}
+.grid2>*{min-width:0;overflow-wrap:anywhere}
+@media(max-width:780px){.scope{display:none}.grid2{grid-template-columns:1fr}.examples strong{overflow-wrap:anywhere}.body{gap:16px}}
+@media(prefers-reduced-motion:reduce){.examples button:hover{transform:none}}

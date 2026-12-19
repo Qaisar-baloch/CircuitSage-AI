@@ -1,0 +1,10 @@
+**
+!pyproject.toml
+!README.md
+!src/
+!src/**/*.py
+!v4/
+!v4/*.py
+!v4/public/
+!v4/public/*
+**/__pycache__/
