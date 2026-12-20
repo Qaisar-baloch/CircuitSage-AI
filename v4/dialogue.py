@@ -21,7 +21,7 @@ def chat(t):
     if t.language=="اردو":
         a="سلام! آپ کس بارے میں بات کرنا چاہتے ہیں؟" if kind=="Greeting" else "صرف پہلے سے دیکھی ہوئی بات بتائیں۔ یاد نہ ہو تو کوئی بات نہیں۔"
     elif kind=="Greeting":
-        a=("Salam! "+(f"{name} ke baare mein kya jaanna chahte hain?" if name else "Aaj main aapki kya madad kar sakta hoon?")) if ru else ("Hi! "+(f"What would you like to know about your {name}?" if name else "How can I help?"))
+        a=("Salam! "+(f"{name} ke baare mein kya jaanna chahte hain?" if name else "Aaj aapko kis cheez mein madad chahiye?")) if ru else ("Hi! "+(f"What would you like to know about your {name}?" if name else "How can I help?"))
     elif not t.replies:
         a="Bas apne lafzon mein batayein ke aap kya jaanna chahte hain." if ru else "Tell me in your own words what you'd like help with."
     else:

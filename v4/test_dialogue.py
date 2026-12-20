@@ -78,3 +78,7 @@ class Dialogue(unittest.TestCase):
             body=json.loads(send.call_args.args[0].data)
             self.assertEqual("response_format" in body,structured)
             self.assertEqual("reasoning_effort" in body,structured)
+            if structured:
+                cfg=body["response_format"]["json_schema"]
+                self.assertTrue(cfg["strict"])
+                self.assertEqual(set(cfg["schema"]["required"]),set(cfg["schema"]["properties"]))
