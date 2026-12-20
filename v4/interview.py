@@ -51,7 +51,7 @@ def interview(t,key,photo,ref=None):
     observations=[v for q,v in zip(t.replies,m[1:]) if q not in HEAT+LEVEL+ODOR+QUESTIONS["visit"]]
     lit=bool(observations and yesno(observations[0]) is True)
     dark=bool(observations and yesno(observations[0]) is False)
-    from v4.memory import topic,extract,brief
+    from v4.memory import topic,extract,brief,correction
     known=extract(m[0])
     conflict=False
     for msg in m[1:]:
@@ -115,6 +115,8 @@ def interview(t,key,photo,ref=None):
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
                      +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
+            if correction(m[-1]):
+                summary+=" | Latest message corrects the name only. Acknowledge it and return to the original symptom."
             history=["Any physical danger reported?" if q in CAUTION else q for q in t.replies]
             a,s,d=respond(summary,m,history,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
             if s=="Safety clarification":
@@ -131,7 +133,9 @@ def interview(t,key,photo,ref=None):
                     if re.search(r"\b(?:aur (?:kya|koi|kab|kis)|and (?:did|was|what|when|how|is|does))\b",q,re.I):return False
                     if not re.search(r"\bbeep|alarm",context) and re.search(r"beep (?:kis|kab|kitni)|when (?:did|was).*beep|beep pattern",q,re.I):return False
                     if q in t.replies or re.search(r"\bclock\b",q,re.I):return False
-                    if focus(q) and focus(q) in seen:return False
+                    if focus(q) and focus(q) in seen:
+                        # A follow-up on timing or a pattern can add evidence to the same topic.
+                        if not re.search(r"\b(when|how long|pattern|interval|how often|kab|kitni|kitna|waqfa)\b|کتنی|کب",q,re.I):return False
                     if focus(q)=="alarm" and re.search(r"\bbeep",context):return False
                     return not re.match(r"^(?:and|or|aur|ya)\b",q,re.I)
                 a=next((q for q in candidates if usable(q)),"")

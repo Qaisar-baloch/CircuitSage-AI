@@ -135,3 +135,20 @@ class Dialogue(unittest.TestCase):
         ai.return_value='{"decision":"ask","text":"The LED stayed on. What did the boot log show?"}'
         t=Turn(device="Arduino",messages=["Resetting","Yes"],replies=["Was the LED lit?"],online=True)
         self.assertEqual(turn(t,"mock")["source"],"Groq")
+
+    @patch("circuitsage.consult.complete")
+    def test_device_independent_screen(self,ai):
+        import json
+        for question in ["Did it power on?", "Was the touch screen responsive?", "Did the machine stop?", "Was there a short beep?"]:
+            ai.return_value=json.dumps(dict(decision="ask",text=question))
+            self.assertEqual(flow("Device remains unresponsive",online=True)["source"],"Groq")
+        for question in ["Did it fail? Disconnect the plug.", "Please power on the board.", "Open the cover. Was there a short beep?"]:
+            ai.return_value=json.dumps(dict(decision="ask",text=question))
+            self.assertNotEqual(flow("Device remains unresponsive",online=True)["source"],"Groq")
+        self.assertEqual(flow("exposed mains wire",online=True)["source"],"Safety")
+
+    def test_name_correction(self):
+        from v4.memory import brief
+        for name in ["AC nhn air conditioner","TV nahi television","i mean printer"]:
+            self.assertFalse(brief(["Stopped",name],["Which model?"]))
+        self.assertTrue(brief(["Stopped","HP 2100"],["Which model?"]))

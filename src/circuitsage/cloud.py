@@ -21,7 +21,7 @@ from PIL import Image, ImageOps
 TEXT_MODEL = "openai/gpt-oss-20b"
 VISION_MODEL = "qwen/qwen3.8-27b"
 STOP = "Stop work and keep clear. Seek qualified service. For immediate danger contact emergency services."
-RISK = re.compile(r"smok|burn|shock|spark|swoll|exposed|mains|wet|overheat|water ingress|liquid|damaged battery|fire|bypass|discharge|electrocut|230\s*v|220\s*v|دھوا|کرنٹ|dhuan|jalne", re.I)
+RISK = re.compile(r"smok|burn|shock|spark|swoll|exposed|\bmains\b|\bwet\b|overheat|water ingress|liquid|damaged battery|fire|bypass|discharge|electrocut|230\s*v|220\s*v|دھوا|کرنٹ|dhuan|jalne", re.I)
 ACTION = re.compile(r"\b(open|remove|touch|probe|connect|disconnect|plug|unplug|measure|short|solder|power on|turn on|press|replace|jumper|bridge|rewire|insert|unscrew|energize|disassemble|multimeter|capacitor)\b",re.I)
 SYSTEM = """You are CircuitSage, an electronics intake assistant. Respond in plain English in under 100 words.
 Discuss plausible causes and uncertainty, then ask one question about a past observation.

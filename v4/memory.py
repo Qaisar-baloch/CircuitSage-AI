@@ -38,11 +38,19 @@ def topic(q):
         if re.search(words,q,re.I):return k
     return ""
 
+def correction(value):
+    # Short name corrections are useful context, not answers to diagnostic questions.
+    v=normalize(value).strip(" .!,").lower()
+    parts=re.fullmatch(r"([\w -]{1,35}?)\s+(?:nahi|nahin|not|نہیں)[, ]+([\w -]{1,45})",v)
+    if parts and detect(parts[2]) and detect(parts[2])["device"].lower()==parts[2]:return True
+    return bool(re.match(r"^(?:i meant|i mean|mera matlab|میرا مطلب)\s+",v) and detect(v))
+
 def brief(messages,replies):
     names={"lamp":"Interior light","closed":"Door appeared closed","supply":"Supply history","cycle":"Cycle started","brand":"Brand","power":"Display / indicator","lock":"Lock icon","code":"Error code","model":"Model","keys":"Other keys","start":"Start response","odor":"Unusual smell","heat":"Heat concern","door":"Door warning","outage":"Shared outage"}
     names.update(pattern="Alarm pattern",alarm="Audible alarm",backup="Backup status",freezer="Freezer cold",bootlog="Boot log",usb="USB detection",menu="Menu or no signal")
     facts={names[k]:v for k,v in extract(messages[0]).items()}
     for q,v in zip(replies,messages[1:]):
+        if correction(v):continue
         if v.strip().casefold()==messages[0].strip().casefold():continue
         k=topic(q)
         if k=="power" and re.search(r"\bbeep|alarm",v,re.I) and not re.search(r"\bled\b|display|light",v,re.I):
