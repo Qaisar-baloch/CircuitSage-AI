@@ -152,3 +152,14 @@ class Dialogue(unittest.TestCase):
         for name in ["AC nhn air conditioner","TV nahi television","i mean printer"]:
             self.assertFalse(brief(["Stopped",name],["Which model?"]))
         self.assertTrue(brief(["Stopped","HP 2100"],["Which model?"]))
+
+    @patch("circuitsage.consult.complete")
+    def test_unverified_spec(self,ai):
+        ai.return_value='{"decision":"ask","text":"Was the reset line (pin 10) active?"}'
+        r=flow("Arduino boot loop",online=True)
+        self.assertNotIn("pin 10",r["answer"])
+        self.assertEqual(r["source"],"Groq")
+        ai.return_value='{"decision":"ask","text":"Was the supply rated 12V?"}'
+        self.assertNotEqual(flow("Router issue",online=True)["source"],"Groq")
+        t=Turn(device="Air conditioner",messages=["auto off","AC nhn air conditioner"],replies=["When?"],online=True)
+        self.assertTrue(turn(t,"mock")["conversational"])

@@ -24,6 +24,11 @@ def interview(t,key,photo,ref=None):
     from v4.dialogue import chat,path,device
     social=chat(t) if not photo else None
     if social:return social
+    from v4.memory import correction,detect
+    if not photo and t.replies and correction(m[-1]) and device(t)==detect(m[-1]).get("device") and device(t):
+        return {"English":"Thanks for clarifying. I’ll use your wording. You can answer the previous question in your own words.",
+                "Roman Urdu":"Samajh gaya. Aap ke bataye hue naam se baat jari rakhte hain. Pichlay sawal ka jawab apne lafzon mein dein.",
+                "اردو":"سمجھ گیا۔ آپ کا بتایا ہوا نام ہی استعمال کروں گا۔ پچھلے سوال کا جواب اپنے الفاظ میں دے سکتے ہیں۔"}[t.language],"Explanation",False
     from v4.guides50 import guided
     result=guided(t,ref) if not key and not photo else None
     if result:return result

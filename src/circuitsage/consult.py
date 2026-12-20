@@ -95,7 +95,7 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
                        "Use the user's own device name and latest correction. A correction is not a model or symptom. "
                        "Only user statements are evidence. Do not assume observations from your questions. "
                        "Briefly reflect what changed, then ask ONE short question about a past observation that separates possible causes. "
-                       "Prioritize timing, sequence or what still worked over model details. Skip unknowns. "
+                       "Focus on the failed stage, not a function already reported working. Ask about observable behavior. Never suggest pin numbers, ratings, wiring, or measurements. Do not offer answer choices that imply a specification. Skip unknowns. "
                        "No commands, new tests, serial numbers or internal access. "
                        "When enough is known, assess with a supporting fact and uncertainty. Never declare a part faulty or invent codes or reset steps.")
             if len(messages)==1 and not finish:
@@ -123,6 +123,15 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
                 return "", "Safety clarification", False
             if decision=="stop" or hazard(answer) or re.match(r"^stop(?:[.!]| work| using|$)",answer,re.I):
                 return STOP,"Safety",True
+            if interview and not photo:
+                evidence=" ".join([device,*messages])
+                spec=r"(?:\b(?:pin|gpio|terminal|پِن|پن)\s*#?\s*\d+|\b\d+(?:\.\d+)?\s*(?:v|volts?|amps?|ma|watts?|ohms?|hz|وولٹ|ایمپئر))\b"
+                # Drop an unsupported parenthetical without changing the observation.
+                def grounded(match):
+                    return re.sub(r"\s+","",match[0].lower().strip(" ()")) in {re.sub(r"\s+","",v.lower()) for v in re.findall(spec,evidence,re.I)}
+                answer=re.sub(r"\s*\(("+spec+r")\)",lambda m:m[0] if grounded(m) else "",answer,flags=re.I)
+                if any(not grounded(m) for m in re.finditer(spec,answer,re.I)):
+                    raise ValueError
             screened=answer
             if interview and decision=="ask" and not photo:
                 # Match observational phrases only. Never allow a second instruction.
