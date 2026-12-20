@@ -1,27 +1,42 @@
-# CircuitSage V4 local preview
+# Studio developer guide
 
-Run from the project root on Python 3.12. The React bundle is included.
+The [root README](../README.md) covers setup and the live application. Run these commands from the repository root in an activated Python 3.12 environment.
 
-    python -m pip install -e ".[app,rag,test]" fastapi uvicorn httpx
-    python setup_model.py
-    python -m uvicorn v4.server:app --host 127.0.0.1 --port 8510
+## Verify the studio
 
-Open http://127.0.0.1:8510/ and select New case. Try Home appliances, Microwave and Deep. Type “Mera microwave on nahi ho raha”. Microwave intake supports local interviews and optional Groq. The three demo cards are simulated. No live model or paid account is required for these cases. Connect a free Groq account for cloud conversations. Voice depends on browser support.
+```bash
+python -m unittest discover -s v4
+```
 
-For frontend development run these from the root.
+These tests exercise the API, accounts, safety screening, multilingual interviews and evidence handling. Simulated model replies keep the tests independent of hosted AI quotas.
 
-    npm ci --prefix v4
-    v4/node_modules/.bin/esbuild.cmd v4/main.jsx --bundle --minify --outfile=v4/public/bundle.js
-    v4/node_modules/.bin/tailwindcss.cmd -i v4/theme.css -o v4/public/style.css --minify
-    python -m unittest v4.test_api
+## Enable semantic PDF retrieval and run the core suite
 
-Local prototype only. History is unencrypted on this computer and uses a private key. Do not expose this service publicly. No validated diagnostic accuracy or market prices. Use HTML for Urdu. The legacy Streamlit entry point is app.py on port 8501.
+```bash
+python -m pip install -e ".[app,rag,test]"
+python setup_model.py
+python -m unittest discover -s tests
+```
 
-Local profile: History > Create profile. Keep the recovery key private. Sign out after use. Restore on the same server with the key. Chats auto-save after each successful turn. Save quote separately. Passport snapshots are separate. No password reset, encryption at rest or hosted account sync.
+The setup script downloads the MiniLM tokenizer and ONNX model from Hugging Face into the ignored `work/model/` directory. The standard container omits these assets and supports keyword retrieval.
 
-## V4.4 regression check
-Run python -m unittest discover -s v4 from the root. Groq tests use simulated responses.
-Try 'Samsung MS23K microwave start nahi ho raha. Display chal rahi hai' in Auto mode.
-Check the model and lock question offline. A lamp observation must not become Start feedback.
-Pattern-based detection covers selected spellings and brands. Verify all model matches manually.
-Before hosting, isolate accounts, secure history and uploads, enforce quotas, configure HTTPS and test recovery.
+## Rebuild the React client
+
+Use Node.js with npm. From the repository root, install the locked dependencies and rebuild both tracked assets.
+
+```bash
+npm ci --prefix v4
+npx --prefix v4 esbuild v4/main.jsx --bundle --minify --outfile=v4/public/bundle.js
+npx --prefix v4 @tailwindcss/cli -i v4/theme.css -o v4/public/style.css --minify
+```
+
+Check the changes in `v4/public/` before committing. FastAPI serves this directory directly.
+
+## Smoke test
+
+1. Open a guest case and report a Samsung washing machine showing 5C. Check the family reference and the uncertainty about the failed part.
+2. In a separate case, describe smoke from a charger. The safety warning should interrupt the interview.
+3. Enter a sample quote with one PKR 3,000 part, PKR 1,000 labour and zero fees. Expect a repair total of PKR 4,000. Clear the labour field and check that the quote becomes incomplete.
+4. Save a synthetic case, sign out, then verify that another account cannot access it.
+
+See the [hosting checklist](../docs/PRIVATE_PREVIEW.md) before publishing.

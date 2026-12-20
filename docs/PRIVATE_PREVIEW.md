@@ -1,14 +1,26 @@
-# Studio 4.5 / private pilot
+# Hosting the CircuitSage pilot
 
-Local accounts use data/private/accounts.sqlite. Legacy recovery keys stay separate.
-Use a unique username and a password of at least 12 characters. Password recovery is not available.
+The [Dockerfile](../Dockerfile) packages the FastAPI service and the prebuilt React client. The [Render blueprint](../render.yaml) targets `preview/studio` and disables automatic deployment. Check the service settings before releasing a build. Updating GitHub documentation alone does not require a service restart.
 
-## Free hosting checklist
+## Configuration
 
-1. Use a new Supabase Free database. Keep the connection string private. Use a Session pooler URI with a URL-encoded password. Tables are created in circuitsage_private outside the public schema.
-2. Connect Render to preview/studio using render.yaml. Confirm Free, CS_HOSTED=1 and set CS_DATABASE_URL as a secret. Do not add a card or enable paid plans.
-3. Verify HTTPS and /api/catalog (hosted must be true). Verify registration, login, account isolation, sign-out, and case recovery after a restart. A catalog response alone does not verify database access.
-4. Use synthetic data only. Require a security review, distributed rate limits, recovery, backups and upload hardening before real customer use.
-5. The container omits local dense retrieval weights. Verify keyword search separately. Never submit identifying photos or credentials.
+Set values in the server environment before startup. Never commit credentials or include them in the client bundle.
 
-The repository does not contain cloud credentials. Local tests do not certify a hosted deployment.
+| Variable | Purpose |
+| --- | --- |
+| `CS_HOSTED=1` | Enables hosted behavior and requires a persistent database. |
+| `CS_DATABASE_URL` | PostgreSQL connection URI. Use the Supabase session pooler and URL-encode the password. |
+| `GROQ_API_KEY` | Optional server credential for approved AI requests. |
+| `GROQ_FREE_CONFIRMED=1` | Enables use of the configured server key after the operator verifies plan limits. |
+| `GOOGLE_CLIENT_ID` | Optional Google sign-in client ID. Configure the application origin in Google Cloud. |
+| `PORT` | HTTP port supplied by the host. The container defaults to 7860. |
+
+Without hosted configuration, local accounts use SQLite. Keep local databases and recovery codes private. Google accounts use Google's recovery process.
+
+## Release verification
+
+- Confirm HTTPS and check [the live catalog](https://circuitsage-ai.onrender.com/api/catalog). A response verifies API availability only.
+- Use synthetic cases to test registration, login, owner isolation, logout and persistence after a restart.
+- Check photo consent, a rejected unsafe reply and behavior when the hosted quota is exhausted. A retry can consume another request.
+- Verify model-specific PDF search with and without local semantic assets. Keep credentials, personal photos and serial numbers out of test fixtures.
+- Before a wider rollout, review access policies, backups, rate limits, file handling and incident response.

@@ -5,7 +5,7 @@ build-backend = "setuptools.build_meta"
 [project]
 name = "circuitsage-ai"
 version = "0.1.0"
-description = "A safety-first, modular electronics diagnostics MVP."
+description = "Multilingual AI-assisted device troubleshooting, manual retrieval and repair cost comparison."
 readme = "README.md"
 requires-python = ">=3.11"
 dependencies = [
