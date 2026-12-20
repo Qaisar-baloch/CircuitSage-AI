@@ -78,7 +78,7 @@ def path(t):
     if name in ("UPS","Solar inverter"):
         alarm=bool(has(r"\b(?:beep|alarm|bip)\w*\b") and not has(r"no (?:beep|alarm)|(?:beep|alarm) nahi")) or any(topic(q)=="alarm" and yesno(v) is True for q,v in zip(t.replies,t.messages[1:]))
         code=has(r"\b(?:[efw]-?\d{1,4}|(?:fault|error|code) *[:#-]? *\d+)\b")
-        if has("error|fault|warning|code") and not code and "code" not in asked:
+        if has("error|fault|warning|code") and not has("code (?:ka )?(?:yaad nahi|pata nahi|unknown|nahi)|no (?:error|code)") and not code and "code" not in asked:
             return ask(f"What exact error code or message did the {name} show?",f"{name} par error ke saath kya number ya paigham likha tha?")
         if alarm and not has("continuous|constant|waqf|lagata|ruk ruk|interval|every|musalsal|seconds?") and "pattern" not in asked:
             return ask("Was the beep continuous or spaced out?","Aap ne beep ka zikr kiya. Awaaz lagataar thi ya waqfay se aa rahi thi?")
@@ -93,6 +93,8 @@ def path(t):
             return ask("What load history was logged at the fault?","Fault ke waqt load history mein kya record hua tha?")
         if code and not alarm:
             return review("The error code needs the exact model's fault table. Record whether backup failed at the same time. It does not by itself identify a bad battery.","Error ka matlab exact model ke manual se milega. Technician ko code aur backup ki halat batayein. Sirf code dekh kar battery kharab kehna theek nahi.")
+        if alarm and has("backup par|on battery") and has("waqf|interval|every|ruk ruk"):
+            return review("Intermittent beeps during backup can be a status alert. If output also dropped, a low battery or excess load is possible. Confirm the alarm pattern in the exact model manual before buying parts.","Backup par waqfay se beep aana sirf backup ka signal bhi ho sakta hai. Agar saath output bhi ruk gaya tha to kam charge ya zyada load mumkin hai. Nayi battery khareedne se pehle technician se isi model ke manual mein alarm ki tasdeeq karwayein.")
         if alarm:
             return review(f"{name} alarm meanings vary by model. Compare the recorded warning with its manual to distinguish backup operation, overload and low battery. A battery fault is unconfirmed. Keep the case closed.",f"{name} ka alarm akela battery ki kharabi sabit nahi karta. Backup mode, zyada load aur kam charge ke alerts alag ho sakte hain. Technician ko alarm ki timing aur model batayein taake manual se tasdeeq ho. Cover band rakhein.")
         return review(f"For this {name}, the key distinction is whether output failed only during backup or also on utility power. Ask for a service assessment before buying a battery.",f"{name} mein sirf backup ka masla ho to battery aur charging ka jaiza zaroori hai. Bijli ke saath bhi output na ho to wajah aur ho sakti hai. Battery khareedne se pehle service ki rai lein.")

@@ -50,3 +50,20 @@ class Dialogue(unittest.TestCase):
         self.assertEqual(r["answer"],"UPS par kya code tha?")
         ai.return_value='{"decision":"ask","text":"UPS par kya code tha? Open the casing?"}'
         self.assertFalse(flow("UPS error",online=True)["source"].startswith("Groq"))
+
+    @patch("circuitsage.consult.complete")
+    def test_live_ups_regression(self,ai):
+        t=Turn(device="UPS",language="Roman Urdu",online=True,
+               messages=["mera ups nhn chal raha","sirf beep ki awaaz aa rahi thi"],
+               replies=["Kya UPS ki LED lights jal rahi hain?"])
+        ai.return_value='{"decision":"ask","text":"Kya LED band thi?"}'
+        r=turn(t,"mock")
+        self.assertIn("waqf",r["answer"])
+        self.assertNotIn("Display / indicator",r["facts"])
+        t.messages+=["waqfay se, backup par tha","Inverex 8.5 hai, code yaad nahi"]
+        t.replies+=[r["answer"],"Kaunsa model yaad hai?"]
+        ai.side_effect=ValueError("Groq request failed (HTTP 400). Check model access.")
+        r=turn(t,"mock")
+        self.assertTrue(r["done"])
+        self.assertIn("waqfay",r["answer"])
+        self.assertIn("failed",r["fallback"])

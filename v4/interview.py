@@ -110,7 +110,9 @@ def interview(t,key,photo,ref=None):
                      +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
             if local and not local[2]:
-                summary+=" | Possible next focus, adapt to latest answer: "+local[0]
+                summary+=" | Ask naturally about this observation only: "+local[0]
+            if local and local[2] and n>minimum:
+                summary+=" | If evidence permits, assess now. Respect unknowns and distinguish alternatives."
             a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
             if s.startswith("Groq") and not d and not photo and not micro:
                 # The entire reply has passed safety screening. Salvage one independent question.
@@ -133,12 +135,16 @@ def interview(t,key,photo,ref=None):
                 return plan
             if photo and s.startswith("Groq") and d and n<=minimum and not t.quick:
                 return a+"\n"+say("What symptom led to this photo?","Is tasveer se mutaliq kya masla dekha tha?","کیا مسئلہ دیکھا تھا؟"),"Groq + local",False
+            if d and s.startswith("Groq") and not photo and n<=minimum and turn_info.get() is not None:
+                turn_info.get()["fallback"]="More observations needed"
             if s=="Safety" or (s.startswith("Groq") and (photo or not d or n>minimum)):
                 return a,s,d
         except ValueError as exc:
             if photo: raise
             if "withheld" in str(exc):
                 reason="AI reply withheld by screening"
+            elif "Groq request failed (HTTP" in str(exc):
+                reason="AI request failed. Continuing with your observations."
             elif "Free request limit" in str(exc) or "No complete response" in str(exc):
                 reason="AI unavailable or rate limited"
             else: raise

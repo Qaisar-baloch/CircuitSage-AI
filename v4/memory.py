@@ -26,6 +26,7 @@ def topic(q):
     if re.search("backup|on battery",q,re.I):return "backup"
     if re.search("load history",q,re.I):return "load history"
     if re.search("error ke saath|error message|kya code|which code",q,re.I):return "code"
+    if re.search(r"\bled(?! monitor)\b|indicator lights?",q,re.I) and not re.search("code|pattern|blink",q,re.I):return "power"
     if re.search("internal light|inside light|cavity light|andar ki light|andar wali light",q,re.I):return "lamp"
     if re.search("freezer|فریزر",q,re.I):return "freezer"
     if re.search("boot log|بوٹ لاگ",q,re.I):return "bootlog"
@@ -44,6 +45,8 @@ def brief(messages,replies):
     for q,v in zip(replies,messages[1:]):
         if v.strip().casefold()==messages[0].strip().casefold():continue
         k=topic(q)
+        if k=="power" and re.search(r"\bbeep|alarm",v,re.I) and not re.search(r"\bled\b|display|light",v,re.I):
+            k="alarm"
         label=names.get(k,q[:110])
         if k in {"power","closed","lamp","lock","keys","odor","door","start","outage"} and len(v.split())<=3:
             v={True:"Yes",False:"No",None:"Unknown"}.get(yesno(v)) if yesno(v)!=None or "pata" in v.lower() else v
