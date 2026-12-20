@@ -10,15 +10,25 @@ export function Meter({log}){
  <p>Includes earlier visits in this case. Missing usage and failed calls are excluded. This is not your account balance.</p></div>
 }
 
+const places=['Top left','Top centre','Top right','Middle left','Centre','Middle right','Bottom left','Bottom centre','Bottom right']
+export function position(cell){
+ return {left:((cell-1)%3)*100/3+'%',top:Math.floor((cell-1)/3)*100/3+'%'}
+}
 export function PhotoMap({file,regions}){
  const [url,set]=useState(''),[i,pick]=useState(0)
  useEffect(()=>{const u=URL.createObjectURL(file);set(u);return ()=>URL.revokeObjectURL(u)},[file])
- const cell=regions[i]?.cell-1
+ const [edits,edit]=useState({})
+ const cell=edits[i]??regions[i]?.cell
  return <div className="panel"><small>PCB · ESTIMATED LOCATION</small>
  <h3>{regions.length?'Select a visible label':'No reliable position returned'}</h3>
- <div className="pcb49"><img src={url} alt="Your submitted board"/>{cell>=0&&<div style={{left:(cell%3)*100/3+'%',top:Math.floor(cell/3)*100/3+'%'}}/>}</div>
- <div className="partTags">{regions.map((r,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{r.label} · {r.cell}</button>)}</div>
- <p>Approximate area only. Verify against the original. Photos stay out of saved history.</p></div>
+ <div className="pcb49"><img src={url||undefined} alt="Your submitted board"/>{cell>0&&<div style={position(cell)}/>}</div>
+ <div className="partTags">{regions.map((r,j)=><button key={j} aria-pressed={i===j} onClick={()=>pick(j)}>{r.label} · {places[(edits[j]??r.cell)-1]||'Hidden'}</button>)}</div>
+ {regions[i]&&<label>Correct location · {regions[i].label}
+ <select value={edits[i]??-1} onChange={e=>{const next={...edits};if(e.target.value==='-1')delete next[i];else next[i]=Number(e.target.value);edit(next)}}>
+ <option value="-1">AI estimate · {places[regions[i].cell-1]}</option>
+ <option value="0">Hide unverified label</option>
+ {places.map((name,j)=><option key={name} value={j+1}>{name}</option>)}</select></label>}
+ <p>Approximate area only. Verify against the original. Photos and corrections stay in this preview only.</p></div>
 }
 
 export function Bench49({codes,device}){
