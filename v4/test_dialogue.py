@@ -114,3 +114,18 @@ class Dialogue(unittest.TestCase):
         self.assertEqual(r["detected"]["device"],"Arduino")
         self.assertNotIn("HEELO",str(ai.call_args))
         self.assertNotIn("Suggested question",str(ai.call_args))
+
+    @patch("circuitsage.consult.complete")
+    def test_inferred_risk(self,ai):
+        ai.return_value='{"decision":"stop","text":"Possible overheating."}'
+        t=Turn(device="Arduino",messages=["Resetting continuously"],replies=[],online=True)
+        r=turn(t,"mock")
+        self.assertFalse(r["done"])
+        self.assertEqual(r["source"],"Safety clarification")
+        t.replies.append(r["answer"])
+        t.messages.append("yes")
+        self.assertEqual(turn(t,"mock")["source"],"Safety")
+        ai.assert_called_once()
+        t.messages[-1]="no"
+        ai.return_value='{"decision":"ask","text":"What did the last log show?"}'
+        self.assertEqual(turn(t,"mock")["source"],"Groq")

@@ -5,6 +5,10 @@ from circuitsage.consult import respond,hazard,STOP,GROUPS
 from circuitsage.languages import TEXT
 from v4.triage import microwave, safety, yesno, ODOR, HEAT, LEVEL, QUESTIONS
 
+CAUTION=("Keep the device off. Did you notice any sign of physical danger, such as unusual heat or a burning smell?",
+         "Device band rakhein. Kya koi khatre ki nishani thi, jaise ghair mamooli garmi ya jalne ki boo?",
+         "آلہ بند رکھیں۔ کیا غیر معمولی گرمی یا جلنے کی بو محسوس ہوئی؟")
+
 def interview(t,key,photo,ref=None):
     m=t.messages
     context=(t.device+" "+" ".join(m)).lower()
@@ -12,6 +16,8 @@ def interview(t,key,photo,ref=None):
         return TEXT[t.language][0] if t.language in TEXT else STOP,"Safety",True
     if "gsk_" in context+t.prior:
         raise ValueError("Remove private keys.")
+    if t.replies and t.replies[-1] in CAUTION and yesno(m[-1]) is not False:
+        return STOP,"Safety",True
     gate=safety(t)
     if gate:
         return gate
@@ -109,7 +115,11 @@ def interview(t,key,photo,ref=None):
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
                      +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
-            a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
+            history=["Any physical danger reported?" if q in CAUTION else q for q in t.replies]
+            a,s,d=respond(summary,m,history,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
+            if s=="Safety clarification":
+                if any(q in CAUTION for q in t.replies):return STOP,"Safety",True
+                return say(*CAUTION),s,False
             if s.startswith("Groq") and not d and not photo and not micro:
                 # The entire reply has passed safety screening. Salvage one independent question.
                 candidates=[v.strip() for v in re.findall(r"[^?؟]+[?؟]",a)] or [a]
