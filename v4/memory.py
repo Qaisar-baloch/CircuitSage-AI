@@ -4,7 +4,7 @@ def normalize(text):
     for pattern,value in [
         (r"frij|freej|frige|fridg","fridge"),(r"microwav|maikrowave|microwve","microwave"),
         (r"esp[ -]32","ESP32"),(r"washing mach(?:in|ene)|washin[g]? machin[e]?|kapr(?:ay|e|on) dhon(?:e|ay) (?:wali|ki) machine|washer","washing machine"),
-        (r"nhn|nhi|nai|nahn|ni|nh|nhe|naheen","nahi"),(r"pta","pata"),
+        (r"naha|nhn|nhi|nai|nahn|ni|nh|nhe|naheen","nahi"),(r"pta","pata"),
         (r"rhi","rahi"),(r"rha","raha"),(r"kr","kar"),(r"thora","thoda")]:
         text=re.sub(r"\b(?:"+pattern+r")\b",value,text,flags=re.I)
     text=re.sub(r"\bpaani\b","pani",text,flags=re.I)
@@ -14,12 +14,18 @@ from v4.triage import yesno, QUESTIONS
 
 def detect(message):
     message=normalize(message)
-    found=[(g,d) for g,ds in GROUPS.items() for d in ds if re.search(r"(?<!\\w)(?:"+{"Microwave":"micro[ -]?wave|مائیکروویو","Refrigerator":"fridge|frij|refrigerator|فریج"}.get(d,re.escape(d))+r")(?!\\w)",message,re.I)]
+    found=[(g,d) for g,ds in GROUPS.items() for d in ds if re.search(r"(?<!\w)(?:"+{"Air conditioner":"ac|air conditioner","Smartphone":"smartphone|mobile phone","Microwave":"micro[ -]?wave|مائیکروویو","Refrigerator":"fridge|frij|refrigerator|فریج"}.get(d,re.escape(d))+r")(?!\w)",message,re.I)]
     return dict(group=found[0][0],device=found[0][1]) if len(found)==1 else {}
 
 def topic(q):
     for k,variants in QUESTIONS.items():
         if q in variants:return "power" if k=="standby" else k
+    if re.search(r"which model|kaunsa model",q,re.I):return "model"
+    if re.search(r"beep|alarm",q,re.I) and not re.search("code",q,re.I):
+        return "pattern" if re.search("waqf|continuous|interval|kitni|pattern|how many|lagata",q,re.I) else "alarm"
+    if re.search("backup|on battery",q,re.I):return "backup"
+    if re.search("load history",q,re.I):return "load history"
+    if re.search("error ke saath|error message|kya code|which code",q,re.I):return "code"
     if re.search("internal light|inside light|cavity light|andar ki light|andar wali light",q,re.I):return "lamp"
     if re.search("freezer|فریزر",q,re.I):return "freezer"
     if re.search("boot log|بوٹ لاگ",q,re.I):return "bootlog"
@@ -33,7 +39,7 @@ def topic(q):
 
 def brief(messages,replies):
     names={"lamp":"Interior light","closed":"Door appeared closed","supply":"Supply history","cycle":"Cycle started","brand":"Brand","power":"Display / indicator","lock":"Lock icon","code":"Error code","model":"Model","keys":"Other keys","start":"Start response","odor":"Unusual smell","heat":"Heat concern","door":"Door warning","outage":"Shared outage"}
-    names.update(freezer="Freezer cold",bootlog="Boot log",usb="USB detection",menu="Menu or no signal")
+    names.update(pattern="Alarm pattern",alarm="Audible alarm",backup="Backup status",freezer="Freezer cold",bootlog="Boot log",usb="USB detection",menu="Menu or no signal")
     facts={names[k]:v for k,v in extract(messages[0]).items()}
     for q,v in zip(replies,messages[1:]):
         if v.strip().casefold()==messages[0].strip().casefold():continue
@@ -63,6 +69,8 @@ def extract(text):
         facts["odor"]="No"
     if re.search(r"\b(?:lock (?:icon|ka nishan)|error code) (?:nahi|nhn) (?:tha|dikha)\b",text,re.I):
         facts["lock" if re.search("lock (icon|ka nishan) nahi",text,re.I) else "code"]="No"
+    model=re.search(r"\binverex\s+\d+(?:\.\d+)?(?:\s*kw)?\b",text,re.I)
+    if model:facts["model"]=model[0]
     return facts
 
 def evidence(f):

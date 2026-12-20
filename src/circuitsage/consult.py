@@ -91,7 +91,7 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
         system += " Use technical differential diagnosis and missing evidence." if pro else " Use everyday words for a beginner."
         system += " Write the text field in "+language+". Keep JSON keys and decision codes in English."
         if interview:
-            system += " Never repeat a topic already answered. Rank plausible causes by observations, explain uncertainty and repairability, include a technician summary. Ask one adaptive question per turn until evidence distinguishes likely causes. Ask about existing danger signs, timing, symptoms, prior service, model or optional cropped exterior photo only when useful. Never request serial numbers, opening devices or new tests. For professionals rank relevant component families with supporting and conflicting evidence. Never claim a specific failed part from appearance."
+            system += " For ask, respond to the latest detail with ONE short question, one question mark. Skip unknowns and answered topics. Prefer device-specific symptoms over model requests. No commands, serial numbers, new tests or access to internals. For professionals rank subsystem candidates with supporting and conflicting evidence. Appearance cannot confirm failure."
             if len(messages)<= (2 if finish else 3) and not finish:
                 system += " Decision must be ask or stop. No assessment yet."
         if finish:

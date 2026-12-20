@@ -89,6 +89,10 @@ def lookup(t):
 
 def technical(t,facts):
     device=detect(t.messages[0]).get("device") or t.device
+    if "UPS" in device or "Solar inverter" in device:
+        return ["Backup transfer / output protection","Correlate the alarm sequence with transfer events, recorded load and model-specific fault codes before attributing a battery fault."]
+    if "Printer" in device:
+        return ["Queue / paper transport / imaging","Separate a pending job from a feed failure or blank output using queue and printer status records."]
     if "Microwave" in device:
         if facts.get("Lock icon")=="Yes":return ["Control lock","Lock icon reported. Confirm the model-specific setting before attributing a fault to hardware."]
         if facts.get("Display / indicator")=="Yes":

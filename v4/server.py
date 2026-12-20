@@ -74,6 +74,10 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
     try:
         photo=base64.b64decode(t.photo,validate=True) if t.photo else None
         t=t.model_copy(update={"messages":[normalize(m) for m in t.messages]})
+        from v4.dialogue import intent
+        if not photo:
+            pairs=[(msg,q) for msg,q in zip(t.messages,t.replies) if not intent(msg)]
+            t=t.model_copy(update={"messages":[msg for msg,q in pairs]+t.messages[-1:],"replies":[q for msg,q in pairs]})
         code=washer(t)
         ref=code or lookup(t)
         info={}
@@ -82,6 +86,9 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
             answer,source,done=interview(t,x_groq if t.online else "",photo,ref)
         finally:
             turn_info.reset(token)
+        if source in ("Greeting","Explanation"):
+            return dict(answer=answer,source=source,done=False,stage="Conversation",conversational=True,
+                        facts=brief(t.messages[:-1],t.replies[:-1]) if t.replies else {},identity={},evidence=[],detected={},quickReply=False)
         if source=="Safety" and t.language!="English":
             from circuitsage.languages import TEXT
             answer=TEXT[t.language][0]
@@ -92,11 +99,14 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
         facts=brief(t.messages,t.replies)
         if source=="Safety":
             answer+="\n"+("Ajeeb boo ka imkaan. " if t.language=="Roman Urdu" and "Unusual smell" in facts else "")+("Dobara na chalayein. Technician se safety aur repair ka jaiza lein. Koi part confirm nahi." if t.language=="Roman Urdu" else "Service assessment required before reuse. No component confirmed." if t.language=="English" else "دوبارہ استعمال سے پہلے ماہر سے معائنہ کروائیں۔")
+        identity=extract(t.messages[0])
+        if not t.model and facts.get("Model") not in (None,"Unknown") and len(facts["Model"])<=60 and any(c.isdigit() for c in facts["Model"]):
+            identity["model"]=facts["Model"]
         return dict(usage=info.get("usage"),regions=regions(info,answer) if photo and source.startswith("Groq") else [],
                     fallback=info.get("fallback") if stage!="Safety" else None,
                     photoParts=photo_parts(info.get("markings"),answer) if photo and source.startswith("Groq") else [],
                     reference=ref if stage!="Safety" else None,technical=technical(t,facts) if t.pro and stage!="Safety" else None,
-                    answer=answer,source=source,done=done,stage=stage,facts=facts,identity=extract(t.messages[0]),evidence=evidence(facts),
+                    answer=answer,source=source,done=done,stage=stage,facts=facts,identity=identity,evidence=evidence(facts),
                     detected=detect(t.messages[0]),quickReply=topic(answer) in ("power","lock","keys","odor","heat","start","outage","door") and not done)
     except ValueError as exc:
         raise HTTPException(400,str(exc))

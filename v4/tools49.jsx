@@ -39,11 +39,11 @@ export function Bench49({codes:base,device,guides={Samsung:base}}){
  const row=codes.find(x=>x.codes.includes(code))
  const prices=cost==='Refrigerator'?[1800,4000,7500]:[1500,3500,6000]
  return <div className="grid2">
- <section className="panel"><small>ERROR GUIDE · WASHING MACHINES</small><h2>What did the display show?</h2>
+ {!device.includes("Refrigerator")&&<section className="panel"><small>ERROR GUIDE · WASHING MACHINES</small><h2>What did the display show?</h2>
  <select aria-label="Washer manufacturer" value={brand} onChange={e=>{brandSet(e.target.value);choose(guides[e.target.value][0].codes[0])}}>{Object.keys(guides).map(b=><option key={b}>{b}</option>)}</select>
  <div className="partTags">{codes.flatMap(c=>c.codes).map(c=><button key={c} aria-pressed={code===c} onClick={()=>choose(c)}>{c}</button>)}</div>
  {row&&<><h3>{code} · {row.name}</h3><p>{row.roman}</p><p>{row.question}</p><a href={row.url} target="_blank" rel="noreferrer">{brand} family guide ↗</a></>}
- <p>Check the exact model and region. A code alone cannot confirm a failed part.</p></section>
+ <p>Check the exact model and region. A code alone cannot confirm a failed part.</p></section>}
  <section className="panel"><small>PAKISTAN · STARTING PRICES</small><h2>Service estimates</h2>
  <select aria-label="Price reference device" value={cost} onChange={e=>change(e.target.value)}><option>Washing machine</option><option>Refrigerator</option></select>
  {prices.map((p,i)=><div className="line" key={p}><p>{['Basic diagnosis','Advanced repair','Premium repair'][i]}</p><b>From PKR {p.toLocaleString('en-US')}</b></div>)}

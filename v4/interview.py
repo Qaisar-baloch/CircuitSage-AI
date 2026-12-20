@@ -15,6 +15,9 @@ def interview(t,key,photo,ref=None):
     gate=safety(t)
     if gate:
         return gate
+    from v4.dialogue import chat,path
+    social=chat(t) if not photo else None
+    if social:return social
     from v4.guides50 import guided
     result=guided(t,ref) if not photo else None
     if result:return result
@@ -60,7 +63,7 @@ def interview(t,key,photo,ref=None):
         dark=not lit
     if t.replies and topic(t.replies[-1]) in ("odor","heat") and yesno(m[-1]) is not False and t.replies[-1] not in QUESTIONS["heat"]:
         return TEXT[t.language][0] if t.language in TEXT else STOP,"Safety",True
-    if len(m)>1 and not photo and m[-1].strip().casefold()==m[0].strip().casefold() and topic(t.replies[-1])=="power":
+    if micro and len(m)>1 and not photo and m[-1].strip().casefold()==m[0].strip().casefold() and topic(t.replies[-1])=="power":
         return say("I have the complaint. Was the clock visible earlier? Yes, no or unsure.","Masla note ho gaya. Sirf ye batayein ke pehle clock dikh rahi thi? Haan, nahi ya pata nahi.","کیا پہلے گھڑی نظر آئی تھی؟"),"Clarification",False
     if micro:
         plan=microwave(t)
@@ -74,8 +77,8 @@ def interview(t,key,photo,ref=None):
     elif cold and re.search("cool|thand|warm|ٹھنڈ",context):
         qs.append(say("Was the freezer still cold?","Kya freezer ab bhi thanda tha?","کیا فریزر ٹھنڈا تھا؟"))
     else:
-        qs.append(say("What was the recorded standby indicator or clock state?" if t.pro else "Was the clock, screen or light visible when it failed?",
-                      "Fault ke waqt standby LED ya clock ka status kya tha?" if t.pro else "Jab masla hua, kya clock, screen ya light nazar aa rahi thi?","کیا گھڑی یا روشنی نظر آئی تھی؟"))
+        qs.append(say("What was the recorded standby LED state?" if t.pro else "Was the power light visible when it failed?",
+                      "Fault ke waqt standby LED ka status kya tha?" if t.pro else "Jab masla hua, kya power light nazar aa rahi thi?","کیا گھڑی یا روشنی نظر آئی تھی؟"))
     if cold and re.search("cool|thand|warm",context):
         second=say("Was the door closing fully?","Kya darwaza poora band hota tha?","کیا دروازہ مکمل بند ہوتا تھا؟")
     elif monitor and lit:
@@ -98,6 +101,7 @@ def interview(t,key,photo,ref=None):
     if t.quick: qs=qs[:2]
     minimum=2 if t.quick else 3
     if micro and plan[2] and not photo and len(m)>=14:return plan
+    local=path(t) if not (micro or board or monitor or photo) else None
     if key:
         if callable(key):key=key()
         try:
@@ -105,8 +109,20 @@ def interview(t,key,photo,ref=None):
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
                      +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
+            if local and not local[2]:
+                summary+=" | Possible next focus, adapt to latest answer: "+local[0]
             a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
-            if s.startswith("Groq") and not d and not photo and (len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
+            if s.startswith("Groq") and not d and not photo and not micro:
+                # The entire reply has passed safety screening. Salvage one independent question.
+                candidates=[v.strip() for v in re.findall(r"[^?؟]+[?؟]",a)] or [a]
+                seen=set(known)|set(map(topic,t.replies))
+                def usable(q):
+                    if q in t.replies or re.search(r"\bclock\b",q,re.I):return False
+                    if topic(q) and topic(q) in seen:return False
+                    if topic(q)=="alarm" and re.search(r"\bbeep",context):return False
+                    return not re.match(r"^(?:and|or|aur|ya)\b",q,re.I)
+                a=next((q for q in candidates if usable(q)),"")
+            if s.startswith("Groq") and not d and not photo and (not a or len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
                 if turn_info.get() is not None:turn_info.get()["fallback"]="Duplicate or multiple questions filtered"
                 if micro:return plan
                 s="Repeated"
@@ -129,6 +145,7 @@ def interview(t,key,photo,ref=None):
             if turn_info.get() is not None:turn_info.get()["fallback"]=reason
     if micro:
         return plan
+    if local and len(m)<15 and not (t.prior and len(m)==1):return local
     if t.prior:
         qs.insert(0,say(*QUESTIONS["visit"]))
     if len(m)<15:

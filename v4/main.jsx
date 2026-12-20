@@ -1,11 +1,11 @@
-import {AudioReview,Circuit,Showcase} from './studio50'
+
 import React,{useState as S,useEffect as E,useRef} from 'react'
 import {Meter,PhotoMap,Bench49} from './tools49'
 import {createRoot} from 'react-dom/client'
 import {Menu,X as CloseIcon} from 'lucide-react'
-import {UserRound,Activity,MessageSquare,Microscope,History,Settings,Sun,Moon,Plus,ArrowUp,Paperclip,Mic,ShieldCheck,PanelRight,ChevronRight,Refrigerator,Monitor,Cpu,Sparkles,FileText,Check,BookOpen} from 'lucide-react'
+import {UserRound,Activity,MessageSquare,Microscope,History,Settings,Sun,Moon,Plus,ArrowUp,Paperclip,ShieldCheck,PanelRight,ChevronRight,Sparkles,FileText,Check,BookOpen} from 'lucide-react'
 const menus=[['Assistant',MessageSquare],['Workshop',BookOpen],['Virtual Lab',Microscope],['History',History],['Account',UserRound],['AI settings',Settings]]
-const examples=[['Refrigerator','Home appliances','Fridge isn’t cooling',Refrigerator],['LED monitor','TV, audio & displays','Screen stays black',Monitor],['ESP32','Boards & instruments','Board won’t boot',Cpu]]
+
 const money=x=>x==null?'Unknown':'PKR '+x.toLocaleString('en-US')
 let account=null,hosted=false
 async function api(url,data,headers={},method=data?'POST':'GET'){
@@ -37,7 +37,7 @@ function Explorer({parts,attach,sources,disabled}){
  <p>Reference only. Confirm the full marking, package, pinout and ratings. Comparison does not establish interchangeability.</p></div>
 }
 function App(){
- const [show,Show]=S(false)
+
  const [preview,Preview]=S(null)
  const drawer=useRef(null)
  const [compact,Compact]=S(()=>window.matchMedia('(max-width:1050px)').matches)
@@ -51,7 +51,7 @@ function App(){
  const [id,Id]=S(()=>crypto.randomUUID()),[profile,Profile]=S(null),[name,Name]=S(''),[cases,Cases]=S([]),[used,Used]=S(''),[offset,Offset]=S(0),[seed,Seed]=S(7)
  const [username,Username]=S(''),[password,Password]=S(''),[register,Register]=S(false)
  const [ai,AI]=S(false),[reset,Reset]=S(false),[code,Code]=S(''),[backup,Backup]=S('')
- const locked=!!log.length
+ const locked=log.some(x=>!x.conversational)
  const googleButton=useRef()
  E(()=>{if(page!=='Account'||!catalog?.google||account||reset)return
  let valid=true
@@ -68,13 +68,13 @@ function App(){
  },[page,catalog,reset,pro,locked])
  E(()=>{Backup('');Password('');Code('')},[page])
  function signout(){perform(async()=>{if(account)await api('member/logout',{});sessionStorage.removeItem('csVault');location.reload()})}
- const active=log.slice(offset),usedCost=used===''?null:Number(used)
+ const active=log.slice(offset).filter(x=>!x.conversational),usedCost=used===''?null:Number(used)
  function refresh(k){return api('workspace',null,{'X-Vault':k}).then(rows=>{const user=rows.find(x=>x.id==='profile')?.body;Profile(user);Cases(rows.filter(x=>x.id!=='profile'));if(user&&!log.length&&page!=='History')R(user.pro)})}
 
  function persist(entries,extra={}){return api('workspace',{id,body:{group,device,model,pro,quick,lang,log:entries,prices,used,outcome,offset,sources,demo,date:new Date().toLocaleDateString(),...extra}},vault)}
  function resume(row){fresh();const x=row.body;Id(row.id);G(x.group);V(x.device);M(x.model);R(x.pro);Q(x.quick);L(x.lang);T(x.log);U(x.prices);Used(x.used);O(x.outcome);Z(x.sources||'');Y(x.demo);Offset(x.offset)}
  const upload=useRef(),bottom=useRef()
- const vault={'X-Vault':token},auth={'X-Account':account?.name||''},last=log.at(-1),done=active.at(-1)?.done,online=!!(account&&catalog?.ai&&ai)&&!demo
+ const vault={'X-Vault':token},auth={'X-Account':account?.name||''},last=active.at(-1)||log.at(-1),done=active.at(-1)?.done,online=!!(account&&catalog?.ai&&ai)&&!demo
  const values=prices.map(x=>x===''?null:Number(x)),[qty,part,labor,fees,repl]=values
  const total=values.slice(0,4).includes(null)?null:qty*part+labor+fees
  const target=[group,device,model].filter(x=>x&&x!=='Auto').join(' / ')||'Auto'
@@ -83,21 +83,20 @@ function App(){
  E(()=>{if(page==='Virtual Lab')api('lab?seed='+seed+'&step='+step+'&board='+board).then(Lab)},[step,board,page,seed])
  E(()=>{if(log.length)bottom.current?.scrollIntoView({block:'nearest'})},[log])
  async function perform(fn){X('');B(true);try{await fn()}catch(e){X(e.message)}finally{B(false)}}
- function fresh(){Show(false);Preview(null);Id(crypto.randomUUID());Offset(0);Used('');Q(false);if(profile)R(profile.pro);G('Auto');V('Auto');M('');T([]);I('');Y(false);F(null);K(false);U(['1','','','','']);Z('');W(null);N('');O('Unresolved');Save(false);X('');P('Assistant')}
- function send(example,reply){
- const msg=example?example[2]:reply||input.trim()
+ function fresh(){Preview(null);Id(crypto.randomUUID());Offset(0);Used('');Q(false);if(profile)R(profile.pro);G('Auto');V('Auto');M('');T([]);I('');Y(false);F(null);K(false);U(['1','','','','']);Z('');W(null);N('');O('Unresolved');Save(false);X('');P('Assistant')}
+ function send(reply){
+ const msg=reply||input.trim()
  if(!msg||busy||done)return
  perform(async()=>{
- if(photo&&!example&&(!online||!consent||photo.size>5242880))throw Error('Connect Groq and approve a photo under 5 MB.')
- const data={prior:log.slice(0,offset).slice(-4).map(x=>x.msg).join(" | "),model,device:example?example[0]:target,messages:[...active.map(x=>x.msg),msg],replies:active.map(x=>x.answer),language:lang,quick,pro,online:online&&!example,photo:photo&&!example?await file64(photo):'',consent}
+ if(photo&&(!online||!consent||photo.size>5242880))throw Error('Connect Groq and approve a photo under 5 MB.')
+ const data={prior:log.slice(0,offset).filter(x=>!x.conversational).slice(-4).map(x=>x.msg).join(" | "),model,device:target,messages:[...active.map(x=>x.msg),msg],replies:active.map(x=>x.answer),language:lang,quick,pro,online:online,photo:photo?await file64(photo):'',consent}
  const res=await api('turn',data,data.online?auth:{})
  Preview(data.photo&&res.source.startsWith('Groq')?{id,file:photo,turn:log.length+1,regions:res.regions||[]}:null)
- if(example){Used(example[0]==='Washing machine'?'12000':'');Y(true);G(example[1]);V(example[0]);M('');Z('');W(null);U(['1','3000','1000','0','25000'])}
- const detected=!example&&device==='Auto'&&res.detected?.device&&(group==='Auto'||group===res.detected.group)?res.detected:{}
+ const detected=device==='Auto'&&res.detected?.device&&(group==='Auto'||group===res.detected.group)?res.detected:{}
  if(detected.device){G(detected.group);V(detected.device)}
  if(!model&&res.identity?.model){M(res.identity.model);detected.model=res.identity.model}
  const entries=[...log,{msg,...res,visit:offset&&!active.length?new Date().toLocaleDateString():null}]
- if(profile)await persist(entries,example?{demo:true,group:example[1],device:example[0],model:'',used:example[0]==='Washing machine'?'12000':'',prices:['1','3000','1000','0','25000']}:detected)
+ if(profile&&!res.conversational)await persist(entries,detected)
  T(entries);I('');F(null);K(false);Save(false)
  })
  }
@@ -112,9 +111,9 @@ function App(){
  if(kind==='save'){if(profile)await persist(log);Save(true);return}
  const a=document.createElement('a');a.href=URL.createObjectURL(res);a.download='CircuitSage-Passport.'+kind;a.click();setTimeout(()=>URL.revokeObjectURL(a.href),2000)
  })}
- function dictate(){let Speech=window.SpeechRecognition||window.webkitSpeechRecognition;if(!Speech)return X('Voice input unavailable in this browser. Type instead.')
- if(!confirm('Voice recognition may send audio to your browser provider. Continue?'))return
- let rec=new Speech();rec.lang=lang==='English'?'en-PK':'ur-PK';rec.onresult=e=>I(e.results[0][0].transcript);rec.onerror=()=>X('Voice unavailable. Type instead.');rec.start()}
+
+
+
  if(!catalog)return <p>{err||'Opening CircuitSage…'}</p>
  const select=(label,value,opts,set,disabled=false)=><label>{label}<select aria-label={label} disabled={disabled||busy} value={value} onChange={e=>set(e.target.value)}>{opts.map(o=><option key={o}>{o}</option>)}</select></label>
  const partNotes=sources.split('\n').filter(x=>x.startsWith('TI · ')).map(x=>x+'\n').join('')
@@ -134,10 +133,10 @@ function App(){
  {err&&<div role="alert">{err}</div>}
  <div className="body"><section>
  {page==='Assistant'&&<>
- {!locked?<><div className="hero"><div><small>CIRCUITSAGE &nbsp; / &nbsp; REPAIR STUDIO</small><h1>{lang==='English'?'What needs fixing?':lang==='اردو'?'کیا مسئلہ ہے؟':'Kya masla hai?'}</h1><p>{pro?'Trace symptoms, compare evidence and prepare a service note.':'Describe the device and what changed. We’ll ask one question at a time.'}</p></div><svg className="scope" viewBox="0 0 220 160" aria-hidden="true"><g fill="none" stroke="#88efce"><circle cx="110" cy="80" r="67" opacity=".3"/><circle cx="110" cy="80" r="52" strokeDasharray="2 6"/><path d="M0 81H59L77 61L94 111L116 27L135 96L150 81H220" strokeWidth="3" strokeLinejoin="round"/><circle cx="116" cy="27" r="6" fill="#103753"/><path d="M110 0V160M0 80H220" opacity=".2"/></g></svg></div>
- <button className="demo50" disabled={busy} onClick={()=>Show(!show)}>{show?'Close demo':'Guided demo · 60 seconds →'}</button>
- {show&&<Showcase start={()=>{Show(false);send(['Washing machine','Home appliances','Meri Samsung washing machine par 5C aa raha hai.'])}}/>}
- <div className="line"><b>Explore a sample case</b><small>SIMULATED · OFFLINE</small></div><div className="examples">{examples.map(e=>{const Icon=e[3];return <button key={e[0]} disabled={busy} onClick={()=>send(e)}><Icon/><strong>{e[2]}</strong><span>{e[0]} <ChevronRight/></span></button>})}</div></>:<div className="line"><b>{device==='Auto'?'Diagnosis':device}</b><small>{demo?'SIMULATED · ':''}{done?'REVIEW':'V5.0 · '+last.stage+' · '+active.length+''}</small></div>}
+ {!log.length?<><div className="hero"><div><small>CIRCUITSAGE &nbsp; / &nbsp; REPAIR STUDIO</small><h1>{lang==='English'?'What needs fixing?':lang==='اردو'?'کیا مسئلہ ہے؟':'Kya masla hai?'}</h1><p>{pro?'Trace symptoms, compare evidence and prepare a service note.':'Describe the device and what changed. We’ll ask one question at a time.'}</p></div><svg className="scope" viewBox="0 0 220 160" aria-hidden="true"><g fill="none" stroke="#88efce"><circle cx="110" cy="80" r="67" opacity=".3"/><circle cx="110" cy="80" r="52" strokeDasharray="2 6"/><path d="M0 81H59L77 61L94 111L116 27L135 96L150 81H220" strokeWidth="3" strokeLinejoin="round"/><circle cx="116" cy="27" r="6" fill="#103753"/><path d="M110 0V160M0 80H220" opacity=".2"/></g></svg></div>
+
+
+ </>:locked&&<div className="line"><b>{device==='Auto'?'Diagnosis':device}</b><small>{demo?'SIMULATED · ':''}{done?'REVIEW':'V5.0 · '+last.stage+' · '+active.length+''}</small></div>}
  {locked&&<div className="panel"><div className="line"><b>{done?'Review':last.stage||'Interview'}</b><small>{online?'AI enabled · '+last.source:'Local only · '+last.source}</small></div><progress max="3" value={done?3:active.length>1?2:1}/><p>{online?'Local safety checks stay active. Each reply shows its source.':'Groq is off. Open AI settings to enable AI chat and optional photos.'}</p></div>}
  {log.map((t,i)=><article key={i}>{t.visit&&<h3>Follow-up · {t.visit}</h3>}<p className="me" dir="auto">{t.msg}</p><div className="answer"><Activity/><div><small>{t.source}</small><p dir="auto">{t.answer}</p>
  {!!t.photoParts?.length&&last.source!=='Safety'&&<div className="partTags"><span>Possible markings · verify package and suffix</span>{catalog.parts.filter(p=>t.photoParts.some(m=>m.id===p.id)).map(p=><a key={p.id} href={p.url} target="_blank" rel="noreferrer">{p.id} · {p.role} ↗</a>)}</div>}
@@ -147,13 +146,13 @@ function App(){
  {preview?.id===id&&preview.turn===log.length&&active.length>0&&<PhotoMap key={log.length} file={preview.file} regions={preview.regions}/>}
  {!!active.length&&!last.source?.startsWith('Safety')&&<div className="panel evidenceBox">
  {last.reference&&/^https:\/\/(www\.samsung\.com|www\.lg\.com|www\.bosch-home\.com|www\.ti\.com|docs\.espressif\.com|docs\.arduino\.cc|www\.raspberrypi\.com|www\.documents\.philips\.com|dl\.dell\.com)\//.test(last.reference.url)?<><small>{last.reference.scope}</small><h3><a target="_blank" rel="noreferrer" href={last.reference.url}>{last.reference.title} ↗</a></h3><p>{last.reference.note}</p></>:<small>{lang==='Roman Urdu'?'Exact manual ka match nahi mila':'No matching manufacturer reference'}</small>}
- {pro&&device==="ESP32"&&<Circuit/>}
+
  {pro&&last.technical&&<><small>TECHNICIAN REVIEW · UNCONFIRMED</small><h3>{last.technical[0]}</h3><p>{last.technical[1]}</p></>}
  {Object.keys(last.facts||{}).length>0&&<details><summary>Case memory · {Object.keys(last.facts).length} observations</summary>{Object.entries(last.facts).map(([k,v])=><p key={k}><b>{k}</b> · {v}</p>)}</details>}</div>}
  {busy&&<p>Reviewing…</p>}<div ref={bottom}/>
- {!done?<div className="composer">{last?.quickReply&&<div className="line">{(lang==='Roman Urdu'?['Haan','Nahi','Pata nahi']:lang==='English'?['Yes','No','Unsure']:['ہاں','نہیں','معلوم نہیں']).map(x=><button key={x} disabled={busy||!!input} onClick={()=>send(null,x)}>{x}</button>)}</div>}<textarea aria-label="Message" value={input} maxLength={600} onChange={e=>I(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={locked?'Your answer…':'Mera microwave on nahi ho raha…'} dir="auto"/>
+ {!done?<div className="composer">{last?.quickReply&&<div className="line">{(lang==='Roman Urdu'?['Haan','Nahi','Pata nahi']:lang==='English'?['Yes','No','Unsure']:['ہاں','نہیں','معلوم نہیں']).map(x=><button key={x} disabled={busy||!!input} onClick={()=>send(x)}>{x}</button>)}</div>}<textarea aria-label="Message" value={input} maxLength={600} onChange={e=>I(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={locked?'Your answer…':lang==='Roman Urdu'?'Apna sawal likhein…':'Describe your device or ask a question…'} dir="auto"/>
  {photo&&<><p>Use an existing, clear crop. Hide serial numbers and personal details. Never open equipment for a photo.</p><label><input type="checkbox" checked={consent} onChange={e=>K(e.target.checked)}/> Send {photo.name} to Groq <button onClick={()=>F(null)}>Remove</button></label></>}
- <div className="line"><input type="file" hidden ref={upload} accept="image/png,image/jpeg" onChange={e=>{F(e.target.files[0]);K(false);e.target.value=''}}/><button title="Attach photo" onClick={()=>online?upload.current.click():P('AI settings')}><Paperclip/></button><button title="Voice input" onClick={dictate}><Mic/></button><span>{online?'Groq · shares conversation':'Local guide'}</span><button className="primary" disabled={busy||!input.trim()} onClick={()=>send()}>Send <ArrowUp/></button></div></div>:<div className="panel"><h2>Technician handoff</h2>{last.source!=='Safety'&&<button onClick={()=>{Offset(log.length);O('Unresolved');Save(false);U(['1','','','','']);Used('');I('')}}>Start follow-up</button>}<h3>{lang==='Roman Urdu'?'Asal masla':'Reported issue'}</h3><p dir="auto">{active[0]?.msg}</p>
+ <div className="line"><input type="file" hidden ref={upload} accept="image/png,image/jpeg" onChange={e=>{F(e.target.files[0]);K(false);e.target.value=''}}/><button title="Attach photo" onClick={()=>online?upload.current.click():P('AI settings')}><Paperclip/></button><span>{online?'Groq · shares conversation':'Local guide'}</span><button className="primary" disabled={busy||!input.trim()} onClick={()=>send()}>Send <ArrowUp/></button></div></div>:<div className="panel"><h2>Technician handoff</h2>{last.source!=='Safety'&&<button onClick={()=>{Offset(log.length);O('Unresolved');Save(false);U(['1','','','','']);Used('');I('')}}>Start follow-up</button>}<h3>{lang==='Roman Urdu'?'Asal masla':'Reported issue'}</h3><p dir="auto">{active[0]?.msg}</p>
  <h3>{lang==='Roman Urdu'?'Aapki maloomat':'Reported observations'}</h3>
  <div className="grid2">{Object.entries(last.facts||{}).map(([k,v])=><div className="panel" key={k}><small>{k}</small><p dir="auto">{v}</p></div>)}</div>
  {last.evidence?.length>0&&<div className="panel"><h3>{lang==='Roman Urdu'?'Jaizay ki wajah':'Evidence review'}</h3>{last.evidence.map(x=><p key={x}>{x}</p>)}<p>{lang==='Roman Urdu'?'Kisi part ki kharabi ki tasdeeq nahi hui. Pehle service ka likha hua kharcha lein.':'Unverified. Request a service estimate first.'}</p></div>}
@@ -161,11 +160,11 @@ function App(){
  <h3>{last.source==='Safety'?'Safety · stop':lang==='Roman Urdu'?'Ibtidai jaiza · tasdeeq baqi hai':'Preliminary assessment'}</h3><p dir="auto" style={{whiteSpace:'pre-line'}}>{last.answer}</p><button onClick={()=>P('Workshop')}>Compare repair, used & new →</button>
  {select('Outcome',outcome,['Unresolved','Referred to technician','Repaired','Replaced'],O,saved)}
  <div className="line"><button className="primary" disabled={saved||busy} onClick={()=>report('save')}>{saved?'Saved':'Save case'}</button><button onClick={()=>report('html')}>HTML</button>{!/[\u0600-\u06ff]/.test(JSON.stringify(log))&&<button onClick={()=>report('pdf')}>PDF</button>}</div><p>Saving includes chat text and evidence. Photos stay out of the passport.</p></div>}
- {active.length>1&&!saved&&last.source!=='Safety'&&<button disabled={busy} onClick={()=>{I(last.msg);T(log.slice(0,-1))}}>Edit last answer</button>}
+ {active.length>1&&!saved&&last.source!=='Safety'&&<button disabled={busy} onClick={()=>{I(last.msg);T(log.slice(0,log.lastIndexOf(last)))}}>Edit last answer</button>}
  </>}
 {page==='Workshop'&&<><h1>Workshop</h1><p>{target} · Same case as Assistant</p>
- <AudioReview key={id}/>
- <Bench49 guides={catalog.guides} codes={catalog.codes||[]} device={target}/>
+
+ {["Auto","Washing machine","Refrigerator"].includes(device)&&<Bench49 key={device} guides={catalog.guides} codes={catalog.codes||[]} device={target}/>}
  <Meter log={log}/>
  {catalog.parts&&<Explorer parts={catalog.parts} disabled={!active.length||saved||busy||last?.source?.startsWith('Safety')} sources={sources} attach={p=>perform(async()=>{const next=sources+'\nTI · '+p.id+' · '+p.role+' '+p.url+'\n';if(profile)await persist(log,{sources:next});Z(next)})}/>}
 <div className="panel"><h2>Repair or replace?</h2><p>{demo?'Simulated quote':'Your prices'} · PKR · Leave unknown costs blank</p><div className="grid2">{['Quantity','Part price','Labour','Fees','New device'].map((l,i)=><label key={l}>{l}<input type="number" min={i?0:1} value={prices[i]} disabled={saved} onChange={e=>U(prices.map((x,j)=>j===i?e.target.value:x))}/></label>)}</div>
@@ -177,8 +176,8 @@ function App(){
 <div className="panel"><h2>Model evidence</h2><p>Enter the exact model in Case details. Match a PDF for any device. Built-in links cover five reference models.</p>
 <input type="file" accept=".pdf" onChange={e=>{W(e.target.files[0]);Z(partNotes)}}/><input placeholder="Search manual for…" value={query} onChange={e=>N(e.target.value)}/>
 <button className="primary" disabled={!manual||!query||!model||busy||saved} onClick={()=>perform(async()=>{if(manual.size>15728640)throw Error('Use a PDF under 15 MB');const r=await api('manual',{data:await file64(manual),model,query});Z(partNotes+r.mode+' · '+r.hash.slice(0,12)+'\n'+(r.hits.join('\n')||'No relevant passages'))})}>Search PDF</button><p style={{overflowWrap:"anywhere",whiteSpace:"pre-line"}}>{sources}</p>
-{catalog.sources.filter(x=>!model||model.toLowerCase()===x.model.toLowerCase()).map(x=><p key={x.model}><a href={x.url} target="_blank" rel="noreferrer">{x.model} · {x.title}</a></p>)}</div><button onClick={()=>P('Assistant')}>Return to diagnosis →</button></>}
-{page==='Virtual Lab'&&lab&&<><h1>Virtual Lab</h1><Circuit/><h2>Find the hidden fault</h2><p>Simulated training · No physical hardware</p><div className="panel"><p>Three possible causes start equally likely. Reveal a clue to see which cause fits best. These weights are illustrative.</p>
+{catalog.sources.filter(x=>model?model.trim().toLowerCase()===x.model.toLowerCase():device==="Auto").map(x=><p key={x.model}><a href={x.url} target="_blank" rel="noreferrer">{x.model} · {x.title}</a></p>)}</div><button onClick={()=>P('Assistant')}>Return to diagnosis →</button></>}
+{page==='Virtual Lab'&&lab&&<><h1>Virtual Lab</h1><h2>Find the hidden fault</h2><p>Simulated training · No physical hardware</p><div className="panel"><p>Three possible causes start equally likely. Reveal a clue to see which cause fits best. These weights are illustrative.</p>
 <button onClick={()=>{Seed(seed+1);Step(0)}}>New scenario · {seed}</button>{select('Device / board',catalog.lab[board],catalog.lab,x=>{Board(catalog.lab.indexOf(x));Step(0)})}
 {lab.ranks.map(([n,w])=><div key={n}><p>{n} · {(100*w).toFixed(1)}%</p><progress value={w} max="1"/></div>)}
 {lab.steps.map(([n,y])=><p key={n}>{n} — {y?'Yes':'No'}</p>)}
@@ -193,7 +192,7 @@ function App(){
 {page==='History'&&<><h1>Repair history</h1>
 {account?<div className="line"><b>{account.name} · Private records</b><button onClick={signout}>Sign out</button></div>:hosted?<button className="primary" onClick={()=>P("Account")}>Sign in to save</button>:<><div className="panel">{profile?<><h2>{profile.name} · {profile.pro?'Professional':'Consumer'}</h2><p>Auto-save active on this computer. Save your recovery key privately.</p><button disabled={busy} onClick={()=>{sessionStorage.removeItem('csVault');location.reload()}}>Sign out</button></>:<><h2>Local profile</h2><input placeholder="Display name" value={name} maxLength={50} onChange={e=>Name(e.target.value)}/><p>Uses your selected mode. Saves future chat text on this computer. Anyone with your recovery key can access it.</p><button className="primary" disabled={!name.trim()||busy} onClick={()=>perform(async()=>{await api('workspace',{id:'profile',body:{name,pro}},vault);if(locked)await persist(log);await refresh(token)})}>Create profile</button></>}</div><p>Saved on this computer. Keep your key private to reopen cases after closing the tab.</p><details className="panel"><summary>Recovery key</summary><p>{token}</p><input type="password" placeholder="Previous recovery key" value={restore} onChange={e=>Restore(e.target.value)}/><button onClick={()=>perform(async()=>{const r=await api('history',null,{'X-Vault':restore});const rows=await api('workspace',null,{'X-Vault':restore});if(!r.length&&!rows.length)throw Error('No matching records');fresh();P("History");A("");H("");Vision(false);Token(restore);R(!!rows.find(x=>x.id==="profile")?.body.pro);Restore('');List(r)})}>Restore</button></details>
 </>}
-<h2>Conversations</h2>{cases.map(row=><div key={row.id} className="panel"><b>{row.body.device} · {row.body.model} · {row.body.date}</b><p>{row.body.log[0].msg}</p><button disabled={busy} className="primary" onClick={()=>resume(row)}>Resume case</button><button disabled={busy} onClick={()=>perform(async()=>{if(confirm('Delete conversation? Saved passports remain separate.')){await api('workspace/'+row.id,null,vault,'DELETE');if(id===row.id){fresh();P('History')}await refresh(token)}})}>Delete chat</button></div>)}<h2>Passport snapshots</h2>{!history.length&&<p>No saved cases in this session.</p>}{history.map(r=><details key={r.Case} className="panel"><summary>{r.Model} · {r.Device} · {r['Generated UTC'].slice(0,10)}</summary>{Object.entries(r).map(([k,v])=><p key={k}><b>{k}</b><br/>{String(v)}</p>)}<button onClick={()=>{if(confirm('Delete this saved case?'))perform(async()=>{await api('history/'+r.Case,null,vault,'DELETE');List(history.filter(x=>x!==r))})}}>Delete case</button></details>)}</>}
+<h2>Conversations</h2>{cases.map(row=><div key={row.id} className="panel"><b>{row.body.device} · {row.body.model} · {row.body.date}</b><p>{row.body.log.find(x=>!x.conversational)?.msg}</p><button disabled={busy} className="primary" onClick={()=>resume(row)}>Resume case</button><button disabled={busy} onClick={()=>perform(async()=>{if(confirm('Delete conversation? Saved passports remain separate.')){await api('workspace/'+row.id,null,vault,'DELETE');if(id===row.id){fresh();P('History')}await refresh(token)}})}>Delete chat</button></div>)}<h2>Passport snapshots</h2>{!history.length&&<p>No saved cases in this session.</p>}{history.map(r=><details key={r.Case} className="panel"><summary>{r.Model} · {r.Device} · {r['Generated UTC'].slice(0,10)}</summary>{Object.entries(r).map(([k,v])=><p key={k}><b>{k}</b><br/>{String(v)}</p>)}<button onClick={()=>{if(confirm('Delete this saved case?'))perform(async()=>{await api('history/'+r.Case,null,vault,'DELETE');List(history.filter(x=>x!==r))})}}>Delete case</button></details>)}</>}
 {page==='AI settings'&&<div className="panel"><h2>AI assistance</h2><p>No personal API key needed. The local guide works without an account.</p>{!account?<button className="primary" onClick={()=>P('Account')}>Sign in</button>:!catalog.ai?<p>Cloud AI is not configured yet. Local guidance is available.</p>:<><p>Enabling AI shares your case, recent messages and approved photos with Groq. Avoid personal details. Limit of 15 requests per account each day.</p><button className="primary" onClick={()=>{AI(!ai);F(null);K(false);P('Assistant')}}>{ai?'Use local guide':'Enable AI for this session'}</button></>}</div>}
 </section>
 {['Assistant','Workshop'].includes(page)&&<div className="rail"><div className="panel"><div className="line"><b>Case details</b><PanelRight/></div>
