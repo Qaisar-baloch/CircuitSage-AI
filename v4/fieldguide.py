@@ -10,25 +10,8 @@ CODES = {
     "1C 1E": ("Water level sensing", "Pani ki satah ka signal", "At what stage did the code appear?", "Code kis marhalay par aaya tha?"),
 }
 def washer(t):
-    issue=" ".join(t.messages)
-    context=t.device+" "+t.model+" "+issue
-    if not re.search(r"\bsamsung\b",context,re.I) or re.search(r"\b(?:lg|haier|dawlance|bosch)\b",context,re.I):
-        return
-    if t.device.split(" / ")[-1] not in ("Auto","Washing machine","Home appliances"):
-        return
-    if not re.search(r"\b(?:washer|washing machine)\b",context,re.I):
-        return
-    codes=set(re.findall(r"(?<![\w-])(?:4C|4E|5C|5E|dC|dE|Ub|UE|1C|1E)(?![\w-])",issue,re.I))
-    matches={c.upper() for c in codes if c.upper() not in ("DE","DC","UB","UE") or
-             c in ("dE","dC","Ub","UE","UB") or re.search(r"(?:error|code)\s*[:#-]?\s*"+c+r"\b",issue,re.I)}
-    if len(matches)!=1 or re.search(r"\b(?:no error|no code|not code|code nahi)\b",issue,re.I):
-        return
-    code=matches.pop()
-    row=next(row for group,row in CODES.items() if code in group.split())
-    ru=t.language=="Roman Urdu"
-    return dict(scope="Samsung · family guide · confirm model",title="Washing machine · "+code,
-                url=SAMSUNG,note=row[int(ru)]+(" · Purzay ki kharabi ki tasdeeq nahi hui." if ru else " · No failed part confirmed."),
-                question=row[3 if ru else 2])
+    from v4.guides50 import match
+    return match(t)
 
 def regions(info,answer):
     # A coarse grid is intentional. Never infer exact pins or bounding boxes.

@@ -115,3 +115,10 @@ aside>button{flex-shrink:0}
 .meter49{height:9px;border-radius:8px;background:#8882e7;overflow:hidden}
 .meter49 div{height:100%;background:#0b9886}
 .meter49:has(div[style*="width: 0%"]){background:var(--soft)}
+
+.demo50{display:block;width:100%;margin:16px 0;padding:13px 18px;text-align:left;background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:11px;color:var(--accent);font-weight:650}
+.show50 h3{font-size:clamp(20px,3vw,30px);line-height:1.28;letter-spacing:-.03em;margin:20px 0}
+.diagram50 svg{width:100%;background:#10263b;border-radius:13px;display:block;margin:14px 0}
+.sound50 summary{cursor:pointer;font-weight:650}
+.wave50{display:flex;align-items:center;height:90px;gap:2px;margin:12px 0}
+.wave50 i{flex:1;background:var(--accent);border-radius:6px}

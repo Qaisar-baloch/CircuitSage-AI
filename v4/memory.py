@@ -3,10 +3,11 @@ import re
 def normalize(text):
     for pattern,value in [
         (r"frij|freej|frige|fridg","fridge"),(r"microwav|maikrowave|microwve","microwave"),
-        (r"esp[ -]32","ESP32"),(r"washing mach(?:in|ene)","washing machine"),
+        (r"esp[ -]32","ESP32"),(r"washing mach(?:in|ene)|washin[g]? machin[e]?|kapr(?:ay|e|on) dhon(?:e|ay) (?:wali|ki) machine|washer","washing machine"),
         (r"nhn|nhi|nai|nahn|ni|nh|nhe|naheen","nahi"),(r"pta","pata"),
         (r"rhi","rahi"),(r"rha","raha"),(r"kr","kar"),(r"thora","thoda")]:
         text=re.sub(r"\b(?:"+pattern+r")\b",value,text,flags=re.I)
+    text=re.sub(r"\bpaani\b","pani",text,flags=re.I)
     return text
 from circuitsage.consult import GROUPS
 from v4.triage import yesno, QUESTIONS

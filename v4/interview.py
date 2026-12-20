@@ -15,8 +15,9 @@ def interview(t,key,photo,ref=None):
     gate=safety(t)
     if gate:
         return gate
-    if ref and ref.get("question") and len(m)==1 and not photo and t.language!="اردو":
-        return ref["note"]+" "+ref["question"],"Samsung · local guide",False
+    from v4.guides50 import guided
+    result=guided(t,ref) if not photo else None
+    if result:return result
     def say(en,ru,ur):
         return [en,ru,ur][["English","Roman Urdu","اردو"].index(t.language)]
     if len(m)==1:

@@ -31,15 +31,18 @@ export function PhotoMap({file,regions}){
  <p>Approximate area only. Verify against the original. Photos and corrections stay in this preview only.</p></div>
 }
 
-export function Bench49({codes,device}){
+export function Bench49({codes:base,device,guides={Samsung:base}}){
+ const [brand,brandSet]=useState('Samsung')
+ const codes=guides[brand]
  const [code,choose]=useState('5C')
  const [cost,change]=useState(device.includes('Refrigerator')?'Refrigerator':'Washing machine')
  const row=codes.find(x=>x.codes.includes(code))
  const prices=cost==='Refrigerator'?[1800,4000,7500]:[1500,3500,6000]
  return <div className="grid2">
- <section className="panel"><small>ERROR GUIDE · SAMSUNG WASHERS</small><h2>What did the display show?</h2>
+ <section className="panel"><small>ERROR GUIDE · WASHING MACHINES</small><h2>What did the display show?</h2>
+ <select aria-label="Washer manufacturer" value={brand} onChange={e=>{brandSet(e.target.value);choose(guides[e.target.value][0].codes[0])}}>{Object.keys(guides).map(b=><option key={b}>{b}</option>)}</select>
  <div className="partTags">{codes.flatMap(c=>c.codes).map(c=><button key={c} aria-pressed={code===c} onClick={()=>choose(c)}>{c}</button>)}</div>
- {row&&<><h3>{code} · {row.name}</h3><p>{row.roman}</p><p>{row.question}</p><a href={row.url} target="_blank" rel="noreferrer">Samsung family guide ↗</a></>}
+ {row&&<><h3>{code} · {row.name}</h3><p>{row.roman}</p><p>{row.question}</p><a href={row.url} target="_blank" rel="noreferrer">{brand} family guide ↗</a></>}
  <p>Check the exact model and region. A code alone cannot confirm a failed part.</p></section>
  <section className="panel"><small>PAKISTAN · STARTING PRICES</small><h2>Service estimates</h2>
  <select aria-label="Price reference device" value={cost} onChange={e=>change(e.target.value)}><option>Washing machine</option><option>Refrigerator</option></select>

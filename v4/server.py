@@ -12,7 +12,8 @@ from circuitsage.consult import GROUPS,respond,hazard,STOP
 from circuitsage.history import History,pdf,passport
 from circuitsage.cloud import complete,turn_info
 from v4.library import photo_parts
-from v4.fieldguide import washer,regions,CODES,SAMSUNG
+from v4.fieldguide import washer,regions
+from v4.guides50 import rows,GUIDES
 from circuitsage.bench import LAB,simulate
 from circuitsage.pilot import SOURCES,Quote
 from circuitsage.rag.ingest import ingest_pdf
@@ -41,8 +42,7 @@ class Turn(BaseModel):
 
 @app.get("/api/catalog")
 def catalog():
-    codes=[dict(codes=k.split(),name=v[0],roman=v[1],question=v[2],url=SAMSUNG) for k,v in CODES.items()]
-    return dict(version="4.9",codes=codes,parts=components(),ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
+    return dict(version="5.0",guides={brand:rows(brand) for brand in GUIDES},codes=rows("Samsung"),parts=components(),ai=bool(accounts.ai_key),google=accounts.google_id,hosted=accounts.hosted,groups=GROUPS,lab=list(LAB),sources=[dict(model=s.model,url=s.url,title=s.section) for s in SOURCES.values()])
 
 @app.post("/api/vision")
 def vision(x_groq:str=Header()):
