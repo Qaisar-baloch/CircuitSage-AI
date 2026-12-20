@@ -129,3 +129,9 @@ class Dialogue(unittest.TestCase):
         t.messages[-1]="no"
         ai.return_value='{"decision":"ask","text":"What did the last log show?"}'
         self.assertEqual(turn(t,"mock")["source"],"Groq")
+
+    @patch("circuitsage.consult.complete")
+    def test_acknowledgment_is_not_a_repeat(self,ai):
+        ai.return_value='{"decision":"ask","text":"The LED stayed on. What did the boot log show?"}'
+        t=Turn(device="Arduino",messages=["Resetting","Yes"],replies=["Was the LED lit?"],online=True)
+        self.assertEqual(turn(t,"mock")["source"],"Groq")

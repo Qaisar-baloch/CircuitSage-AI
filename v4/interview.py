@@ -123,16 +123,19 @@ def interview(t,key,photo,ref=None):
             if s.startswith("Groq") and not d and not photo and not micro:
                 # The entire reply has passed safety screening. Salvage one independent question.
                 candidates=[v.strip() for v in re.findall(r"[^?؟]+[?؟]",a)] or [a]
-                seen=set(known)|set(map(topic,t.replies))
+                # Acknowledging a previous symptom is not asking it again.
+                def focus(q):
+                    return topic(re.split(r"[.!۔]\s+",q.strip())[-1])
+                seen=set(known)|set(map(focus,t.replies))
                 def usable(q):
                     if re.search(r"\b(?:aur (?:kya|koi|kab|kis)|and (?:did|was|what|when|how|is|does))\b",q,re.I):return False
                     if not re.search(r"\bbeep|alarm",context) and re.search(r"beep (?:kis|kab|kitni)|when (?:did|was).*beep|beep pattern",q,re.I):return False
                     if q in t.replies or re.search(r"\bclock\b",q,re.I):return False
-                    if topic(q) and topic(q) in seen:return False
-                    if topic(q)=="alarm" and re.search(r"\bbeep",context):return False
+                    if focus(q) and focus(q) in seen:return False
+                    if focus(q)=="alarm" and re.search(r"\bbeep",context):return False
                     return not re.match(r"^(?:and|or|aur|ya)\b",q,re.I)
                 a=next((q for q in candidates if usable(q)),"")
-            if s.startswith("Groq") and not d and not photo and (not a or len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
+            if s.startswith("Groq") and not d and not photo and (not a or len(re.findall("[?؟]",a))>1 or a in t.replies or (micro and (topic(a) in known or (topic(a) and topic(a) in map(topic,t.replies))))):
                 if turn_info.get() is not None:turn_info.get()["fallback"]="Duplicate or multiple questions filtered"
 
                 s="Repeated"
