@@ -109,8 +109,8 @@ def interview(t,key,photo,ref=None):
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
                      +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
-            if local and not local[2]:
-                summary+=" | Ask naturally about this observation only: "+local[0]
+            if local and not local[2] and len(m)>1:
+                summary+=" | Suggested question, NOT evidence: "+local[0]
             if local and local[2] and n>minimum:
                 summary+=" | Assess now using this tentative distinction: "+local[0][:180]
             a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
@@ -119,6 +119,8 @@ def interview(t,key,photo,ref=None):
                 candidates=[v.strip() for v in re.findall(r"[^?؟]+[?؟]",a)] or [a]
                 seen=set(known)|set(map(topic,t.replies))
                 def usable(q):
+                    if re.search(r"\b(?:aur kya|and (?:did|was|what|when|how|is|does))\b",q,re.I):return False
+                    if not re.search(r"\bbeep|alarm",context) and re.search(r"beep (?:kis|kab|kitni)|when (?:did|was).*beep|beep pattern",q,re.I):return False
                     if q in t.replies or re.search(r"\bclock\b",q,re.I):return False
                     if topic(q) and topic(q) in seen:return False
                     if topic(q)=="alarm" and re.search(r"\bbeep",context):return False

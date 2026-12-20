@@ -82,3 +82,12 @@ class Dialogue(unittest.TestCase):
                 cfg=body["response_format"]["json_schema"]
                 self.assertTrue(cfg["strict"])
                 self.assertEqual(set(cfg["schema"]["required"]),set(cfg["schema"]["properties"]))
+
+    @patch("circuitsage.consult.complete")
+    def test_unreported_alarm(self,ai):
+        for question in ("Beep kis waqt aayi thi?", "Light thi aur kya error tha?"):
+            ai.return_value='{"decision":"ask","text":"'+question+'"}'
+            r=flow("hi mera ups nhn chal raha",online=True)
+            self.assertNotEqual(r["answer"],question)
+            self.assertIn("koi beep",r["answer"])
+            self.assertNotIn("koi beep",str(ai.call_args))
