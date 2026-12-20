@@ -65,8 +65,13 @@ class Dialogue(unittest.TestCase):
         ai.side_effect=ValueError("Groq request failed (HTTP 400). Check model access.")
         r=turn(t,"mock")
         self.assertTrue(r["done"])
-        self.assertIn("waqfay",r["answer"])
-        self.assertIn("failed",r["fallback"])
+        self.assertIn("waqfay",r["answer"].lower())
+        ai.assert_called_once()
+        t.messages[-1]="Inverex 8.5, smoke from case"
+        self.assertEqual(turn(t,"mock")["source"],"Safety")
+        t.messages=["UPS error"]
+        t.replies=[]
+        self.assertIn("failed",turn(t,"mock")["fallback"])
 
     @patch("circuitsage.cloud.urlopen")
     def test_text_format(self,send):

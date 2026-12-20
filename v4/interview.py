@@ -15,7 +15,7 @@ def interview(t,key,photo,ref=None):
     gate=safety(t)
     if gate:
         return gate
-    from v4.dialogue import chat,path
+    from v4.dialogue import chat,path,device
     social=chat(t) if not photo else None
     if social:return social
     from v4.guides50 import guided
@@ -102,6 +102,13 @@ def interview(t,key,photo,ref=None):
     minimum=2 if t.quick else 3
     if micro and plan[2] and not photo and len(m)>=14:return plan
     local=path(t) if not (micro or board or monitor or photo) else None
+    # A complete backup-alarm history already has a safe, model-neutral interpretation.
+    # User hazards and photo requests are handled separately above.
+    if (local and local[2] and device(t) in ("UPS","Solar inverter") and
+            not t.pro and not t.prior and len(m)>1 and
+            re.search(r"\bbeep|alarm",context) and re.search(r"backup par|on battery",context)
+            and re.search(r"waqf|interval|every|ruk ruk",context)):
+        return local
     if key:
         if callable(key):key=key()
         try:
@@ -119,7 +126,7 @@ def interview(t,key,photo,ref=None):
                 candidates=[v.strip() for v in re.findall(r"[^?؟]+[?؟]",a)] or [a]
                 seen=set(known)|set(map(topic,t.replies))
                 def usable(q):
-                    if re.search(r"\b(?:aur kya|and (?:did|was|what|when|how|is|does))\b",q,re.I):return False
+                    if re.search(r"\b(?:aur (?:kya|koi|kab|kis)|and (?:did|was|what|when|how|is|does))\b",q,re.I):return False
                     if not re.search(r"\bbeep|alarm",context) and re.search(r"beep (?:kis|kab|kitni)|when (?:did|was).*beep|beep pattern",q,re.I):return False
                     if q in t.replies or re.search(r"\bclock\b",q,re.I):return False
                     if topic(q) and topic(q) in seen:return False
