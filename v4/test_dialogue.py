@@ -163,3 +163,16 @@ class Dialogue(unittest.TestCase):
         self.assertNotEqual(flow("Router issue",online=True)["source"],"Groq")
         t=Turn(device="Air conditioner",messages=["auto off","AC nhn air conditioner"],replies=["When?"],online=True)
         self.assertTrue(turn(t,"mock")["conversational"])
+
+    @patch("circuitsage.consult.complete")
+    def test_one_screened_retry(self,ai):
+        from unittest.mock import Mock
+        charge=Mock(return_value="mock")
+        t=Turn(device="Auto",messages=["Device failed"],replies=[],online=True)
+        unsafe='{"decision":"ask","text":"Open the cover."}'
+        ai.side_effect=[unsafe,'{"decision":"ask","text":"When did it fail?"}']
+        self.assertEqual(turn(t,charge)["answer"],"When did it fail?")
+        self.assertEqual(charge.call_count,2)
+        ai.side_effect=[unsafe,unsafe]
+        self.assertEqual(turn(t,charge)["source"],"AI unavailable")
+        self.assertEqual(charge.call_count,4)

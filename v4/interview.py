@@ -114,7 +114,8 @@ def interview(t,key,photo,ref=None):
 
     local=path(t) if not (key or micro or board or monitor or photo) else None
     if key:
-        if callable(key):key=key()
+        charge=key if callable(key) else None
+        if charge:key=charge()
         try:
             memory=" | ".join(f"{k[:40]}={v[:65]}" for k,v in brief(m[:-3],t.replies[:-3]).items()) if len(m)>4 else ""
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
@@ -123,7 +124,26 @@ def interview(t,key,photo,ref=None):
             if correction(m[-1]):
                 summary+=" | Latest message corrects the name only. Acknowledge it and return to the original symptom."
             history=["Any physical danger reported?" if q in CAUTION else q for q in t.replies]
-            a,s,d=respond(summary,m,history,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
+            def request(secret,context):
+                return respond(context,m,history,t.pro,secret,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
+            try:
+                a,s,d=request(key,summary)
+            except ValueError as rejected:
+                if not charge or photo or "withheld" not in str(rejected):raise
+                # A single fresh generation, never a replay of rejected text.
+                info=turn_info.get()
+                before=(info or {}).get("usage")
+                retry_key=charge()
+                if info is not None:info.pop("usage",None)
+                try:
+                    a,s,d=request(retry_key,summary+" | Rephrase in plain words. No numbers, part names, commands or procedures. Ask only about the timing or last visible behavior if still unclear.")
+                finally:
+                    if before and info is not None:
+                        usage=info.get("usage")
+                        if usage:
+                            for field in ("prompt_tokens","completion_tokens","total_tokens"):
+                                usage[field]+=before[field]
+                        else:info["usage"]=before
             if s=="Safety clarification":
                 if any(q in CAUTION for q in t.replies):return STOP,"Safety",True
                 return say(*CAUTION),s,False

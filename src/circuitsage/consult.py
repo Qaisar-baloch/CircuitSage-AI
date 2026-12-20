@@ -95,7 +95,7 @@ When sufficient or uncertain after clarification, assess. Give plausible causes 
                        "Use the user's own device name and latest correction. A correction is not a model or symptom. "
                        "Only user statements are evidence. Do not assume observations from your questions. "
                        "Briefly reflect what changed, then ask ONE short question about a past observation that separates possible causes. "
-                       "Focus on the failed stage, not a function already reported working. Ask about observable behavior. Never suggest pin numbers, ratings, wiring, or measurements. Do not offer answer choices that imply a specification. Skip unknowns. "
+                       "First identify the last successful step and the first failed step. Ask about the failed output itself or exactly when it changed, never unrelated causes or steps already working. Ask about observable behavior. Never suggest pin numbers, ratings, wiring, or measurements. Do not offer answer choices that imply a specification. Skip unknowns. "
                        "No commands, new tests, serial numbers or internal access. "
                        "When enough is known, assess with a supporting fact and uncertainty. Never declare a part faulty or invent codes or reset steps.")
             if len(messages)==1 and not finish:
