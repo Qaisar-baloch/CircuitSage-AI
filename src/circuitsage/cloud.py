@@ -51,6 +51,8 @@ def complete(key, messages):
     vision = any(isinstance(m["content"],list) and any(x.get("type")=="image_url" for x in m["content"]) for m in messages)
     model = VISION_MODEL if vision else TEXT_MODEL
     body = dict(model=model, messages=messages, temperature=0.2, max_completion_tokens=1200)
+    if not vision and model=="openai/gpt-oss-20b" and messages and messages[0].get("role")=="system" and "Return ONLY a JSON object" in messages[0]["content"]:
+        body.update(reasoning_effort="low",response_format={"type":"json_object"})
     req = Request("https://api.groq.com/openai/v1/chat/completions",
                   data=json.dumps(body).encode(),headers={"Content-Type":"application/json","User-Agent":"CircuitSage/0.1","Accept":"application/json"})
     req.add_unredirected_header("Authorization","Bearer "+key)

@@ -112,7 +112,7 @@ def interview(t,key,photo,ref=None):
             if local and not local[2]:
                 summary+=" | Ask naturally about this observation only: "+local[0]
             if local and local[2] and n>minimum:
-                summary+=" | If evidence permits, assess now. Respect unknowns and distinguish alternatives."
+                summary+=" | Assess now using this tentative distinction: "+local[0][:180]
             a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
             if s.startswith("Groq") and not d and not photo and not micro:
                 # The entire reply has passed safety screening. Salvage one independent question.

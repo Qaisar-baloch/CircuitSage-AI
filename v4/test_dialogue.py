@@ -67,3 +67,14 @@ class Dialogue(unittest.TestCase):
         self.assertTrue(r["done"])
         self.assertIn("waqfay",r["answer"])
         self.assertIn("failed",r["fallback"])
+
+    @patch("circuitsage.cloud.urlopen")
+    def test_text_format(self,send):
+        from circuitsage.cloud import complete
+        import json
+        send.return_value.__enter__.return_value.read.return_value=b'{"choices":[{"message":{"content":"OK"}}]}'
+        for role,content,structured in [("system","Return ONLY a JSON object",True),("user","Reply OK",False)]:
+            complete("gsk_mock",[dict(role=role,content=content)])
+            body=json.loads(send.call_args.args[0].data)
+            self.assertEqual("response_format" in body,structured)
+            self.assertEqual("reasoning_effort" in body,structured)
