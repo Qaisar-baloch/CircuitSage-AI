@@ -19,7 +19,7 @@ def interview(t,key,photo,ref=None):
     social=chat(t) if not photo else None
     if social:return social
     from v4.guides50 import guided
-    result=guided(t,ref) if not photo else None
+    result=guided(t,ref) if not key and not photo else None
     if result:return result
     def say(en,ru,ur):
         return [en,ru,ur][["English","Roman Urdu","اردو"].index(t.language)]
@@ -99,27 +99,16 @@ def interview(t,key,photo,ref=None):
     if not t.quick and len(qs)<5:
         qs.append(say(*ODOR))
     if t.quick: qs=qs[:2]
-    minimum=2 if t.quick else 3
-    if micro and plan[2] and not photo and len(m)>=14:return plan
-    local=path(t) if not (micro or board or monitor or photo) else None
-    # A complete backup-alarm history already has a safe, model-neutral interpretation.
-    # User hazards and photo requests are handled separately above.
-    if (local and local[2] and device(t) in ("UPS","Solar inverter") and
-            not t.pro and not t.prior and len(m)>1 and
-            re.search(r"\bbeep|alarm",context) and re.search(r"backup par|on battery",context)
-            and re.search(r"waqf|interval|every|ruk ruk",context)):
-        return local
+    minimum=1 if t.quick else 2
+
+    local=path(t) if not (key or micro or board or monitor or photo) else None
     if key:
         if callable(key):key=key()
         try:
-            memory=" | ".join(f"{k[:40]}={v[:65]}" for k,v in brief(m,t.replies).items())
+            memory=" | ".join(f"{k[:40]}={v[:65]}" for k,v in brief(m[:-3],t.replies[:-3]).items()) if len(m)>4 else ""
             summary=(t.device+" "+t.model[:70]+" | Observations: "+memory[:550]
                      +(" | Earlier visit only: "+t.prior[:180] if t.prior else "")
                      +(" | "+ref["scope"]+" "+ref["title"]+": "+ref["note"] if ref else ""))
-            if local and not local[2] and len(m)>1:
-                summary+=" | Suggested question, NOT evidence: "+local[0]
-            if local and local[2] and n>minimum:
-                summary+=" | Assess now using this tentative distinction: "+local[0][:180]
             a,s,d=respond(summary,m,t.replies,t.pro,key,photo,len(m)>=15 or (t.quick and n>=4),t.language,interview=True)
             if s.startswith("Groq") and not d and not photo and not micro:
                 # The entire reply has passed safety screening. Salvage one independent question.
@@ -135,13 +124,8 @@ def interview(t,key,photo,ref=None):
                 a=next((q for q in candidates if usable(q)),"")
             if s.startswith("Groq") and not d and not photo and (not a or len(re.findall("[?؟]",a))>1 or topic(a) in known or a in t.replies or (topic(a) and topic(a) in map(topic,t.replies))):
                 if turn_info.get() is not None:turn_info.get()["fallback"]="Duplicate or multiple questions filtered"
-                if micro:return plan
+
                 s="Repeated"
-            if photo and micro and s.startswith("Groq") and d and not plan[2]:
-                return a+"\n"+plan[0],"Groq + local",False
-            if micro and d and s.startswith("Groq") and not plan[2] and n<12:
-                if turn_info.get() is not None:turn_info.get()["fallback"]="More observations needed"
-                return plan
             if photo and s.startswith("Groq") and d and n<=minimum and not t.quick:
                 return a+"\n"+say("What symptom led to this photo?","Is tasveer se mutaliq kya masla dekha tha?","کیا مسئلہ دیکھا تھا؟"),"Groq + local",False
             if d and s.startswith("Groq") and not photo and n<=minimum and turn_info.get() is not None:
@@ -153,11 +137,14 @@ def interview(t,key,photo,ref=None):
             if "withheld" in str(exc):
                 reason="AI reply withheld by screening"
             elif "Groq request failed (HTTP" in str(exc):
-                reason="AI request failed. Continuing with your observations."
+                reason="AI request failed. Your message is still available."
             elif "Free request limit" in str(exc) or "No complete response" in str(exc):
                 reason="AI unavailable or rate limited"
             else: raise
             if turn_info.get() is not None:turn_info.get()["fallback"]=reason
+        if turn_info.get() is not None and not turn_info.get().get("fallback"):
+            turn_info.get()["fallback"]="No usable AI answer"
+        return say("I couldn't get a reliable AI reply. Please resend your message or choose Local guide in AI settings.","AI se bharosemand jawab nahi mila. Message dobara bhejein ya AI settings mein Local guide chunein.","جواب دستیاب نہیں۔ دوبارہ بھیجیں یا مقامی رہنمائی منتخب کریں۔"),"AI unavailable",False
     if micro:
         return plan
     if local and len(m)<15 and not (t.prior and len(m)==1):return local

@@ -14,7 +14,9 @@ async function api(url,data,headers={},method=data?'POST':'GET'){
  else if(hosted){if(method==='GET')return [];throw Error('Sign in before saving.')}
  }
  const r=await fetch('/api/'+url,{method,headers:{'Content-Type':'application/json','X-CS-Client':'studio',...headers},body:data?JSON.stringify(data):undefined})
- if(!r.ok){let msg=await r.json().catch(()=>({})); throw Error(typeof msg.detail==='string'?msg.detail:'Request failed. Check your inputs.')}
+ if(!r.ok){let msg=await r.json().catch(()=>({})); const wait=Number(r.headers.get('Retry-After'))
+ if(r.status===429&&wait>0)throw Error(msg.detail+' Try again at '+new Date(Date.now()+wait*1000).toLocaleTimeString()+' or choose Local guide in AI settings.')
+ throw Error(typeof msg.detail==='string'?msg.detail:'Request failed. Check your inputs.')}
  return r.headers.get('Content-Type').includes('json')?r.json():r.blob()
 }
 function file64(f){return new Promise((ok,no)=>{const reader=new FileReader();reader.onload=()=>ok(reader.result.split(',')[1]);reader.onerror=no;reader.readAsDataURL(f)})}
@@ -97,7 +99,7 @@ function App(){
  if(!model&&res.identity?.model){M(res.identity.model);detected.model=res.identity.model}
  const entries=[...log,{msg,...res,visit:offset&&!active.length?new Date().toLocaleDateString():null}]
  if(profile&&!res.conversational)await persist(entries,detected)
- T(entries);I('');F(null);K(false);Save(false)
+ T(entries);I(res.source==='AI unavailable'?msg:'');F(null);K(false);Save(false)
  })
  }
  function report(kind){perform(async()=>{
@@ -147,7 +149,7 @@ function App(){
  {!!active.length&&!last.source?.startsWith('Safety')&&<div className="panel evidenceBox">
  {last.reference&&/^https:\/\/(www\.samsung\.com|www\.lg\.com|www\.bosch-home\.com|www\.ti\.com|docs\.espressif\.com|docs\.arduino\.cc|www\.raspberrypi\.com|www\.documents\.philips\.com|dl\.dell\.com)\//.test(last.reference.url)?<><small>{last.reference.scope}</small><h3><a target="_blank" rel="noreferrer" href={last.reference.url}>{last.reference.title} ↗</a></h3><p>{last.reference.note}</p></>:<small>{lang==='Roman Urdu'?'Exact manual ka match nahi mila':'No matching manufacturer reference'}</small>}
 
- {pro&&last.technical&&<><small>TECHNICIAN REVIEW · UNCONFIRMED</small><h3>{last.technical[0]}</h3><p>{last.technical[1]}</p></>}
+ {pro&&!online&&last.technical&&<><small>TECHNICIAN REVIEW · UNCONFIRMED</small><h3>{last.technical[0]}</h3><p>{last.technical[1]}</p></>}
  {Object.keys(last.facts||{}).length>0&&<details><summary>Case memory · {Object.keys(last.facts).length} observations</summary>{Object.entries(last.facts).map(([k,v])=><p key={k}><b>{k}</b> · {v}</p>)}</details>}</div>}
  {busy&&<p>Reviewing…</p>}<div ref={bottom}/>
  {!done?<div className="composer">{last?.quickReply&&<div className="line">{(lang==='Roman Urdu'?['Haan','Nahi','Pata nahi']:lang==='English'?['Yes','No','Unsure']:['ہاں','نہیں','معلوم نہیں']).map(x=><button key={x} disabled={busy||!!input} onClick={()=>send(x)}>{x}</button>)}</div>}<textarea aria-label="Message" value={input} maxLength={600} onChange={e=>I(e.target.value)} onKeyDown={e=>{if(e.key==='Enter'&&!e.shiftKey){e.preventDefault();send()}}} placeholder={locked?'Your answer…':lang==='Roman Urdu'?'Apna sawal likhein…':'Describe your device or ask a question…'} dir="auto"/>
@@ -193,7 +195,7 @@ function App(){
 {account?<div className="line"><b>{account.name} · Private records</b><button onClick={signout}>Sign out</button></div>:hosted?<button className="primary" onClick={()=>P("Account")}>Sign in to save</button>:<><div className="panel">{profile?<><h2>{profile.name} · {profile.pro?'Professional':'Consumer'}</h2><p>Auto-save active on this computer. Save your recovery key privately.</p><button disabled={busy} onClick={()=>{sessionStorage.removeItem('csVault');location.reload()}}>Sign out</button></>:<><h2>Local profile</h2><input placeholder="Display name" value={name} maxLength={50} onChange={e=>Name(e.target.value)}/><p>Uses your selected mode. Saves future chat text on this computer. Anyone with your recovery key can access it.</p><button className="primary" disabled={!name.trim()||busy} onClick={()=>perform(async()=>{await api('workspace',{id:'profile',body:{name,pro}},vault);if(locked)await persist(log);await refresh(token)})}>Create profile</button></>}</div><p>Saved on this computer. Keep your key private to reopen cases after closing the tab.</p><details className="panel"><summary>Recovery key</summary><p>{token}</p><input type="password" placeholder="Previous recovery key" value={restore} onChange={e=>Restore(e.target.value)}/><button onClick={()=>perform(async()=>{const r=await api('history',null,{'X-Vault':restore});const rows=await api('workspace',null,{'X-Vault':restore});if(!r.length&&!rows.length)throw Error('No matching records');fresh();P("History");A("");H("");Vision(false);Token(restore);R(!!rows.find(x=>x.id==="profile")?.body.pro);Restore('');List(r)})}>Restore</button></details>
 </>}
 <h2>Conversations</h2>{cases.map(row=><div key={row.id} className="panel"><b>{row.body.device} · {row.body.model} · {row.body.date}</b><p>{row.body.log.find(x=>!x.conversational)?.msg}</p><button disabled={busy} className="primary" onClick={()=>resume(row)}>Resume case</button><button disabled={busy} onClick={()=>perform(async()=>{if(confirm('Delete conversation? Saved passports remain separate.')){await api('workspace/'+row.id,null,vault,'DELETE');if(id===row.id){fresh();P('History')}await refresh(token)}})}>Delete chat</button></div>)}<h2>Passport snapshots</h2>{!history.length&&<p>No saved cases in this session.</p>}{history.map(r=><details key={r.Case} className="panel"><summary>{r.Model} · {r.Device} · {r['Generated UTC'].slice(0,10)}</summary>{Object.entries(r).map(([k,v])=><p key={k}><b>{k}</b><br/>{String(v)}</p>)}<button onClick={()=>{if(confirm('Delete this saved case?'))perform(async()=>{await api('history/'+r.Case,null,vault,'DELETE');List(history.filter(x=>x!==r))})}}>Delete case</button></details>)}</>}
-{page==='AI settings'&&<div className="panel"><h2>AI assistance</h2><p>No personal API key needed. The local guide works without an account.</p>{!account?<button className="primary" onClick={()=>P('Account')}>Sign in</button>:!catalog.ai?<p>Cloud AI is not configured yet. Local guidance is available.</p>:<><p>Enabling AI shares your case, recent messages and approved photos with Groq. Avoid personal details. Limit of 15 requests per account each day.</p><button className="primary" onClick={()=>{AI(!ai);F(null);K(false);P('Assistant')}}>{ai?'Use local guide':'Enable AI for this session'}</button></>}</div>}
+{page==='AI settings'&&<div className="panel"><h2>AI assistance</h2><p>No personal API key needed. The local guide works without an account.</p>{!account?<button className="primary" onClick={()=>P('Account')}>Sign in</button>:!catalog.ai?<p>Cloud AI is not configured yet. Local guidance is available.</p>:<><p>Enabling AI shares your case, recent messages and approved photos with Groq. Avoid personal details. 30 requests per account per day. Shared limits are 6 per minute and 100 per day. Daily limits reset at midnight UTC.</p><button className="primary" onClick={()=>{AI(!ai);F(null);K(false);P('Assistant')}}>{ai?'Use local guide':'Enable AI for this session'}</button></>}</div>}
 </section>
 {['Assistant','Workshop'].includes(page)&&<div className="rail"><div className="panel"><div className="line"><b>Case details</b><PanelRight/></div>
 {select('Category',group,['Auto',...Object.keys(catalog.groups)],x=>{G(x);V('Auto');M('');Z('')},locked)}

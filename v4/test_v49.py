@@ -11,7 +11,7 @@ class Release49(unittest.TestCase):
         cost=Mock()
         for row in catalog()["codes"]:
             for code in row["codes"]:
-                r=turn(sample("Samsung error "+code),cost)
+                r=turn(sample("Samsung error "+code).model_copy(update={"online":False}),cost)
                 self.assertIn(row["roman"],r["answer"])
                 self.assertIsNone(r["usage"])
         cost.assert_not_called()

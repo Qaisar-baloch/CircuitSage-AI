@@ -4,7 +4,7 @@ from v4.memory import detect, GROUPS, topic, yesno
 
 def intent(msg):
     s=msg.strip(" .!?؟,").lower()
-    if re.fullmatch(r"h+i+|hey|hello+|sala+m|aoa|ass?ala+m[ou ]*ala+i?kum|سلام|how are you|kaise ho",s):
+    if re.fullmatch(r"h+i+|hey+|he+l+o+|helo+|hallo|hy|good (?:morning|evening|afternoon)|sala+m|aoa|ass?ala+m[ou ]*ala+i?kum|سلام|how are you|kaise ho",s):
         return "Greeting"
     if re.fullmatch(r"what( do you mean)?|sorry|why|matlab|kia|kya( matlab)?|samajh nahi (aya|aaya|ayi)|(?:k[ao]n ?s[ai]|which) (clock|screen|light|code|beep|button)|کیا",s):
         return "Explanation"
@@ -21,6 +21,7 @@ def chat(t):
     if t.language=="اردو":
         a="سلام! آپ کس بارے میں بات کرنا چاہتے ہیں؟" if kind=="Greeting" else "صرف پہلے سے دیکھی ہوئی بات بتائیں۔ یاد نہ ہو تو کوئی بات نہیں۔"
     elif kind=="Greeting":
+        name=""
         a=("Salam! "+(f"{name} ke baare mein kya jaanna chahte hain?" if name else "Aapko kis cheez mein madad chahiye?")) if ru else ("Hi! "+(f"What would you like to know about your {name}?" if name else "How can I help?"))
     elif not t.replies:
         a="Bas apne lafzon mein batayein ke aap kya jaanna chahte hain." if ru else "Tell me in your own words what you'd like help with."

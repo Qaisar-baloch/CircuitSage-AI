@@ -58,15 +58,17 @@ class Dialogue(unittest.TestCase):
                replies=["Kya UPS ki LED lights jal rahi hain?"])
         ai.return_value='{"decision":"ask","text":"Kya LED band thi?"}'
         r=turn(t,"mock")
-        self.assertIn("waqf",r["answer"])
+        self.assertIn("Duplicate",r["fallback"])
         self.assertNotIn("Display / indicator",r["facts"])
         t.messages+=["waqfay se, backup par tha","Inverex 8.5 hai, code yaad nahi"]
         t.replies+=[r["answer"],"Kaunsa model yaad hai?"]
         ai.side_effect=ValueError("Groq request failed (HTTP 400). Check model access.")
         r=turn(t,"mock")
-        self.assertTrue(r["done"])
-        self.assertIn("waqfay",r["answer"].lower())
-        ai.assert_called_once()
+        self.assertTrue(r["conversational"])
+        self.assertEqual(ai.call_count,2)
+        offline=turn(t.model_copy(update={"online":False}),"")
+        self.assertTrue(offline["done"])
+        self.assertIn("waqfay",offline["answer"].lower())
         t.messages[-1]="Inverex 8.5, smoke from case"
         self.assertEqual(turn(t,"mock")["source"],"Safety")
         t.messages=["UPS error"]
@@ -94,5 +96,21 @@ class Dialogue(unittest.TestCase):
             ai.return_value='{"decision":"ask","text":"'+question+'"}'
             r=flow("hi mera ups nhn chal raha",online=True)
             self.assertNotEqual(r["answer"],question)
-            self.assertIn("koi beep",r["answer"])
+            self.assertEqual(r["source"],"AI unavailable")
             self.assertNotIn("koi beep",str(ai.call_args))
+
+    @patch("circuitsage.consult.complete")
+    def test_professional_arduino(self,ai):
+        t=Turn(device="Auto",pro=True,online=True,messages=["HEELO"],replies=[])
+        greeting=turn(t,"mock")
+        self.assertTrue(greeting["conversational"])
+        self.assertNotIn("device",greeting["answer"])
+        ai.assert_not_called()
+        t.messages+=["MY ARDUINO BOARD IS NOT BOOTING","ITS RESETTING CONTINUOUS","YES"]
+        t.replies+=[greeting["answer"],"What happened?","Was supply stable?"]
+        ai.return_value='{"decision":"assess","text":"Reset origin is uncertain. Check the existing boot log."}'
+        r=turn(t,"mock")
+        self.assertTrue(r["done"])
+        self.assertEqual(r["detected"]["device"],"Arduino")
+        self.assertNotIn("HEELO",str(ai.call_args))
+        self.assertNotIn("Suggested question",str(ai.call_args))

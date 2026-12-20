@@ -114,9 +114,14 @@ def charge(req):
     with database() as run:
         name=member(req,run)["name"]
         now=int(time.time())
-        for bucket,limit in [(f"day:{now//86400}",100),(f"user:{name}:{now//86400}",15),(f"minute:{now//60}",6)]:
+        for bucket,limit,period,label in [
+            (f"day:{now//86400}",100,86400,"Shared daily"),
+            (f"user:{name}:{now//86400}",30,86400,"Account daily"),
+            (f"minute:{now//60}",6,60,"Shared minute"),
+        ]:
             if not run("INSERT INTO ai_usage VALUES(?,1) ON CONFLICT(bucket) DO UPDATE SET used=ai_usage.used+1 WHERE ai_usage.used<?",(bucket,limit)).rowcount:
-                raise HTTPException(429,"AI limit reached. Switch to local guidance.")
+                wait=period-now%period
+                raise HTTPException(429,f"{label} AI limit reached ({limit} requests).",headers={"Retry-After":str(wait)})
     return ai_key
 
 def throttle(req,name,now):

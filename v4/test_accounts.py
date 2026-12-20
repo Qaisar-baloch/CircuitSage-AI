@@ -63,7 +63,10 @@ class Accounts(unittest.TestCase):
         self.assertEqual(result.status_code,200)
         self.assertNotIn('test-only-secret',result.text)
     self.assertEqual(stub.call_args.args[0],'test-only-secret')
-    self.assertEqual(a.post('/api/turn',json=data).status_code,429)
+    blocked=a.post('/api/turn',json=data)
+    self.assertEqual(blocked.status_code,429)
+    self.assertIn('Shared minute',blocked.text)
+    self.assertTrue(1<=int(blocked.headers['Retry-After'])<=60)
     self.assertNotIn('test-only-secret',a.get('/api/catalog').text)
 
  @patch.object(accounts,'google_id','test-client')

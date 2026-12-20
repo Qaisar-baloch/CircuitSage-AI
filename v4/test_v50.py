@@ -6,7 +6,7 @@ def run(messages,device="Auto",lang="Roman Urdu"):
     replies=[]
     charge=Mock()
     for i in range(len(messages)):
-        r=turn(Turn(messages=messages[:i+1],replies=replies,device=device,language=lang,online=True),charge)
+        r=turn(Turn(messages=messages[:i+1],replies=replies,device=device,language=lang,online=False),charge)
         replies.append(r["answer"])
     charge.assert_not_called()
     return r

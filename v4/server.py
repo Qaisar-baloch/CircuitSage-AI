@@ -86,6 +86,9 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
             answer,source,done=interview(t,x_groq if t.online else "",photo,ref)
         finally:
             turn_info.reset(token)
+        if source=="AI unavailable":
+            return dict(answer=answer,source=source,done=False,stage="Conversation",conversational=True,
+                        fallback=info.get("fallback"),usage=info.get("usage"),facts={},identity={},evidence=[],detected={},quickReply=False)
         if source in ("Greeting","Explanation"):
             return dict(answer=answer,source=source,done=False,stage="Conversation",conversational=True,
                         facts=brief(t.messages[:-1],t.replies[:-1]) if t.replies else {},identity={},evidence=[],detected={},quickReply=False)
@@ -107,7 +110,7 @@ def turn(t:Turn,x_groq:str=Header(""),req:Request=None):
                     photoParts=photo_parts(info.get("markings"),answer) if photo and source.startswith("Groq") else [],
                     reference=ref if stage!="Safety" else None,technical=technical(t,facts) if t.pro and stage!="Safety" else None,
                     answer=answer,source=source,done=done,stage=stage,facts=facts,identity=identity,evidence=evidence(facts),
-                    detected=detect(t.messages[0]),quickReply=topic(answer) in ("power","lock","keys","odor","heat","start","outage","door") and not done)
+                    detected=next((d for msg in t.messages if (d:=detect(msg))),{}),quickReply=topic(answer) in ("power","lock","keys","odor","heat","start","outage","door") and not done)
     except ValueError as exc:
         raise HTTPException(400,str(exc))
 

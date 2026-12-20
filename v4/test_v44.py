@@ -21,8 +21,8 @@ class Memory(unittest.TestCase):
         for q in ["Was the display lit?","Did you hear a beep? Was the door closed?"]:
             stub.return_value='{"decision":"ask","text":"'+q+'"}'
             r=turn(Turn(device="Microwave",messages=["Display chal rahi hai"],replies=[],online=True),"fake")
-            self.assertIn("lock",r["answer"])
-            self.assertEqual(r["answer"].count("?"),1)
+            self.assertEqual(r["source"],"AI unavailable")
+            self.assertTrue(r["conversational"])
 
     def test_reason(self):
         self.assertIn("Start input",evidence({"Display / indicator":"Yes","Start response":"No","Other keys":"Yes"})[-1])
