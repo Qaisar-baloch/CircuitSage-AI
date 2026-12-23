@@ -126,6 +126,7 @@ function App(){
  <button className="new" disabled={busy} onClick={()=>{drawer.current?.close();fresh()}}><Plus/>New case</button>
  <small>{profile?'AUTO-SAVE ON':'GUEST'}</small>
  {menus.map(([n,Icon])=><button key={n} aria-current={page===n?'page':undefined} className={page===n?'active':''} onClick={()=>{drawer.current?.close();P(n);X('')}}><Icon/>{label(n)}</button>)}
+ <a href="/inspection.html" target="_blank" rel="noopener" style={{color:"inherit",padding:12}}>PCB inspection ↗</a>
  <footer><small>PAKISTAN PILOT · 5.0</small><div className="navStatus"><i className={online?'on':''}/>{online?'AI enabled':'Local guide'}</div></footer></aside>
  return <div className={dark?'shell dark':'shell'}>
  {compact?<><div className="mobileBar"><button aria-label="Open menu" aria-haspopup="dialog" aria-controls="navigation" onClick={()=>drawer.current.showModal()}><Menu/></button>{brand}<button className="new" disabled={busy} onClick={fresh}><Plus/>New case</button></div>
@@ -207,3 +208,4 @@ function App(){
 </div></main></div>
 }
 createRoot(document.getElementById('root')).render(<App/>)
+

@@ -1,5 +1,12 @@
 # CircuitSage AI
 
+## Annotate PCB photos and print an inspection report
+
+Choose PCB inspection in the Studio menu, or open `v4/public/inspection.html` locally. Add pins with a pointer or percentage coordinates, document visible observations and optionally compare an existing measurement against user-supplied limits. Remove entries or print the annotated report to PDF. The separate page has no API calls or persistent storage. Print before closing. These are manual observations, not automated diagnoses. The existing Studio bundle gets a navigation fallback until the React source is rebuilt.
+
+From `v4/` run `node test-inspection.cjs`. Range and validation checks passed. Browser image handling, Studio navigation and print layout remain unverified.
+
+
 **[Try the live application](https://circuitsage-ai.onrender.com/) · [Run locally](#run-locally) · [Architecture](#how-the-interview-works) · [Developer guide](v4/README.md)**
 
 CircuitSage AI is a multilingual repair assistant for device owners and technicians. It turns a symptom described in English, Urdu or Roman Urdu into a focused interview, a preliminary assessment and a repair record the owner can take to a workshop.
