@@ -74,16 +74,19 @@ def ingest_pdf(
 
     warnings: list[str] = []
     pages: list[str] = []
-    with fitz.open(stream=content, filetype="pdf") as pdf:
-        if pdf.is_encrypted:
-            raise ValueError("encrypted PDFs are not supported")
-        if len(pdf) > MAX_PDF_PAGES:
-            raise ValueError("PDF exceeds the 100 page limit")
-        for page in pdf:
-            text = page.get_text("text")
-            if not text.strip():
-                warnings.append(f"page_{page.number + 1}_has_no_extractable_text")
-            pages.append(text)
+    try:
+        with fitz.open(stream=content, filetype="pdf") as pdf:
+            if pdf.is_encrypted:
+                raise ValueError("encrypted PDFs are not supported")
+            if len(pdf) > MAX_PDF_PAGES:
+                raise ValueError("PDF exceeds the 100 page limit")
+            for page in pdf:
+                text = page.get_text("text")
+                if not text.strip():
+                    warnings.append(f"page_{page.number + 1}_has_no_extractable_text")
+                pages.append(text)
+    except fitz.FileDataError as exc:
+        raise ValueError("file is not a readable PDF") from exc
     document, chunks = ingest_text(
         "\f".join(pages), title=title, model=model, revision=revision, url=url,
         source_type="pdf_upload", rights=rights,

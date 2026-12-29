@@ -77,7 +77,7 @@ python -m venv .venv
 Activate with `source .venv/bin/activate` on macOS or Linux, or `.\.venv\Scripts\Activate.ps1` in Windows PowerShell. Then run the following from the repository root.
 
 ```bash
-python -m pip install -e ".[test]" fastapi uvicorn httpx
+python -m pip install -e ".[server]"
 python -m uvicorn v4.server:app --host 127.0.0.1 --port 8510
 ```
 

@@ -1,9 +1,11 @@
 from pathlib import Path
 import re, sys, base64, secrets, json
+import logging
 from datetime import datetime, timezone
 from uuid import uuid4
 from typing import Literal
 ROOT=Path(__file__).resolve().parents[1]
+logger=logging.getLogger(__name__)
 sys.path.extend([str(ROOT/"src"),str(ROOT/"work/lib")])
 from fastapi import Request, FastAPI, HTTPException, Header, Response
 from fastapi.staticfiles import StaticFiles
@@ -128,18 +130,23 @@ class Manual(BaseModel):
 def manual(m:Manual):
     import re
     try:
-        doc,chunks,warnings=ingest_pdf(base64.b64decode(m.data,validate=True),title="User PDF",model=m.model)
+        try:
+            doc,chunks,warnings=ingest_pdf(base64.b64decode(m.data,validate=True),title="User PDF",model=m.model)
+        except ValueError as exc:
+            raise HTTPException(400,"Use a readable, unencrypted PDF under 15 MB and 100 pages.") from exc
         if not any(re.search(r"(?<![\w-])"+re.escape(m.model)+r"(?![\w-])",c.text,re.I) for c in chunks):
             raise HTTPException(400,"Exact model missing from PDF. Check revision and document text.")
         try:
             r=retrieve(m.query,chunks,model=m.model,semantic_retriever=semantic)
         except Exception:
+            logger.warning("Semantic manual retrieval failed; using keyword search", exc_info=True)
             r=retrieve(m.query,chunks,model=m.model)
         return dict(mode=r.mode,hits=[f"Page {c.page} · {c.text[:450]}" for c in r.chunks],hash=doc.sha256)
     except HTTPException:
         raise
     except Exception:
-        raise HTTPException(400,"Use a readable, unencrypted PDF under 15 MB and 100 pages.")
+        logger.exception("Unexpected error while processing manual PDF")
+        raise HTTPException(500,"Manual processing failed.") from None
 
 def vault(token):
     if len(token)<32: raise HTTPException(403,"Recovery key required")

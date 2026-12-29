@@ -4,7 +4,10 @@ The [root README](../README.md) covers setup and the live application. Run these
 
 ## Verify the studio
 
+Install the server and test dependencies from the repository root:
+
 ```bash
+python -m pip install -e ".[server,test]"
 python -m unittest discover -s v4
 ```
 
@@ -13,7 +16,7 @@ These tests exercise the API, accounts, safety screening, multilingual interview
 ## Enable semantic PDF retrieval and run the core suite
 
 ```bash
-python -m pip install -e ".[app,rag,test]"
+python -m pip install -e ".[server,rag,agents,test]"
 python setup_model.py
 python -m unittest discover -s tests
 ```
@@ -26,8 +29,8 @@ Use Node.js with npm. From the repository root, install the locked dependencies 
 
 ```bash
 npm ci --prefix v4
-npx --prefix v4 esbuild v4/main.jsx --bundle --minify --outfile=v4/public/bundle.js
-npx --prefix v4 @tailwindcss/cli -i v4/theme.css -o v4/public/style.css --minify
+npm run build --prefix v4
+npm run test:inspection --prefix v4
 ```
 
 Check the changes in `v4/public/` before committing. FastAPI serves this directory directly.

@@ -1,4 +1,8 @@
 {
+  "scripts": {
+    "build": "esbuild main.jsx --bundle --minify --outfile=public/bundle.js && tailwindcss -i theme.css -o public/style.css --minify",
+    "test:inspection": "node test-inspection.cjs"
+  },
   "dependencies": {
     "@tailwindcss/cli": "^4.3.5",
     "esbuild": "^0.28.2",

@@ -1,0 +1,46 @@
+name: CI
+
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+jobs:
+  python:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+      - name: Install dependencies
+        run: python -m pip install -e ".[server,rag,agents,test]"
+      - uses: actions/cache@v4
+        with:
+          path: work/model
+          key: minilm-onnx-model-v1
+      - name: Prepare semantic model
+        run: |
+          if [ ! -s work/model/tokenizer.json ] || [ ! -s work/model/model_quint8_avx2.onnx ]; then
+            python setup_model.py
+          fi
+      - name: Run studio tests
+        run: python -m unittest discover -s v4
+      - name: Run core tests
+        run: python -m unittest discover -s tests
+
+  frontend:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: v4/package-lock.json
+      - run: npm ci --prefix v4
+      - run: npm run build --prefix v4
+      - run: npm run test:inspection --prefix v4
+      - name: Verify generated assets are current
+        run: git diff --exit-code -- v4/public
