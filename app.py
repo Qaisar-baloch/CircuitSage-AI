@@ -1,249 +1,393 @@
-"""Local CircuitSage foundation UI. No external AI provider is called."""
+"""RepoPilot AI · Streamlit entry point."""
+import hashlib
+import threading
+import os
+import time
+import re
+from html import escape
 
-from __future__ import annotations
-
-import sys
-import secrets
-sys.path.extend(["src", "work/lib"])
 import streamlit as st
-from circuitsage.agents import orchestrate, safety
-from circuitsage.history import History, passport, pdf
-from circuitsage.pilot import SOURCES, Quote, reference
 
-from circuitsage.contracts import (
-    DEEP_PROFILES,
-    PROFILE_CATEGORY,
-    DeviceCategory,
-    DeviceProfile,
-    DiagnosticCase,
-    DiagnosticProfile,
-    Symptom,
-    UserMode,
-)
-from circuitsage.engine.diagnostics import diagnose
+from agent import AIError, SUMMARY, analyze, validate_key
+from github_client import GitHubError, GitHubLimit, parse_repo
+from memory_store import STYLES, MemoryErrorSafe, load_profile, profile_id, save_profile
+from tools import RepositoryTools
+
+st.set_page_config(page_title="RepoPilot AI", page_icon=":material/hub:", layout="wide")
+s = st.session_state
 
 
-st.set_page_config(page_title="CircuitSage AI", page_icon="🔧", layout="wide")
-from circuitsage.studio import studio
-st.sidebar.markdown('<div class="brand">◈ Circuit<span>Sage</span></div>',unsafe_allow_html=True)
-page = st.sidebar.radio("CircuitSage", ["Assistant", "Workshop", "Virtual Lab", "History"],label_visibility="collapsed")
-if page == "Virtual Lab":
-    from circuitsage.bench import lab
-    lab()
-    st.stop()
-if page == "History":
-    from circuitsage.pilot_ui import library
-    library()
-    st.stop()
-if page == "Assistant":
-    studio()
-    st.stop()
-from circuitsage.views import banner, preview
-banner()
-from circuitsage.cloud_ui import connect
-connected = connect()
-guided = ""
-PROFILE_LABELS = {
-    DeviceProfile.WASHING_MACHINE: "Washing machine",
-    DeviceProfile.FAN: "Fan",
-    DeviceProfile.LED_MONITOR: "LED monitor",
-    DeviceProfile.LOW_VOLTAGE_DC_DC_CONVERTER: "Low-voltage DC-DC converter",
-    DeviceProfile.ESP32_DEVELOPMENT_BOARD: "ESP32 development board",
-}
-CATEGORY_LABELS = {
-    DeviceCategory.HOME_APPLIANCE: "Home appliances",
-    DeviceCategory.ELECTRICAL_EQUIPMENT: "Electrical equipment",
-    DeviceCategory.CONSUMER_ELECTRONICS: "Consumer electronics",
-    DeviceCategory.POWER_ELECTRONICS: "Power electronics",
-    DeviceCategory.EMBEDDED_SYSTEMS: "Embedded systems / PCB",
-}
+def setting(name):
+    if os.getenv(name):
+        return os.environ[name]
+    try:
+        return st.secrets.get(name, "")
+    except FileNotFoundError:
+        return ""
 
-st.info("Workshop has five reference profiles for manual search and quotes. Choose Assistant in the sidebar for any device and conversational diagnosis.")
-st.subheader("01   Device & symptoms")
-device_profile = st.selectbox("Device", list(PROFILE_LABELS), format_func=PROFILE_LABELS.get)
-category = PROFILE_CATEGORY[device_profile]
-source = SOURCES[device_profile]
-st.link_button(f"{source.model} · {source.section}", source.url)
-with st.form("diagnostic_intake"):
-    mode_label = st.radio("Choose your mode", ["Consumer", "Professional"], horizontal=True)
-    mode = UserMode.CONSUMER if mode_label == "Consumer" else UserMode.PROFESSIONAL
-    model = st.text_input("Exact model / revision (if known)", key=device_profile.value)
-    symptom_label = st.selectbox(
-        "Main symptom",
-        ["Board not booting", "USB not detected", "No power", "Intermittent operation", "Other / not listed"]
-        if device_profile == DeviceProfile.ESP32_DEVELOPMENT_BOARD else
-        ["No power", "No video signal", "Intermittent operation", "Rapid battery drain", "Other / not listed"],
+
+def reset():
+    s.update(pending=None, source=None, messages=[], summary="", events=[], problem="")
+
+
+def invalidate():
+    s.models = []
+    s.key_error = ""
+
+
+def use_recent(repo):
+    s.url = "https://github.com/" + repo
+
+
+def persist():
+    if s.identity:
+        try:
+            save_profile(uri, s.identity, s.style, s.recent)
+        except MemoryErrorSafe as exc:
+            s.identity = None
+            st.warning(str(exc))
+
+
+def answer(question):
+    context = ([{"role": "assistant", "content": s.summary}] if s.summary else []) + s.messages
+    try:
+        stage = st.empty()
+        stage.info("Preparing the README brief…" if question == SUMMARY else "Reviewing your question…")
+        source = s.source
+        events = s.events
+        ui_thread = threading.current_thread()
+
+        def report(event):
+            events.append(event)
+            if threading.current_thread() is ui_thread:
+                stage.info(event)
+
+        source.report = report
+        try:
+            result = analyze(key, s.models, source, context, s.style, question)
+        finally:
+            source.report = events.append
+            stage.empty()
+        if question == SUMMARY and not s.summary:
+            s.summary = result
+        else:
+            s.messages.extend([{"role": "user", "content": question},
+                               {"role": "assistant", "content": result}])
+        s.problem = ""
+    except AIError as exc:
+        s.problem = str(exc)
+    except Exception:
+        s.problem = "Could not complete the analysis. Retry or validate the Gemini key again."
+
+
+def show_text(value):
+    # Disable remote Markdown images in generated content.
+    st.markdown(value.replace("![", r"\!["))
+
+
+def chart(rows):
+    if not rows:
+        st.caption("GitHub reported no language data.")
+        return
+    colors = ["#2fbf91", "#539bf5", "#b083ef", "#eda55b", "#ea789a", "#8191a6"]
+    bars = "".join(
+        f'<div style="background:{colors[min(i,5)]};width:{row["percent"]}%"></div>'
+        for i, row in enumerate(rows)
     )
-    symptom_code = {
-        "Board not booting": "boot_failure", "USB not detected": "usb_missing",
-        "No power": "no_power", "No video signal": "no_video",
-        "Intermittent operation": "intermittent_power",
-        "Rapid battery drain": "rapid_battery_drain",
-        "Other / not listed": "other",
-    }[symptom_label]
-    if device_profile == DeviceProfile.ESP32_DEVELOPMENT_BOARD and model.strip().casefold() == "esp32 devkitc v4":
-        model = source.model
-    symptom_details = st.text_area("Describe what you observed")
+    st.html(f'<div style="display:flex;border-radius:8px;overflow:hidden;height:12px">{bars}</div>')
+    for i, row in enumerate(rows[:5]):
+        st.html(f'<div style="float:right;font-variant-numeric:tabular-nums">{row["percent"]:.2f}%</div>'
+                f'<span style="color:{colors[i]}">●</span> {escape(row["language"])}')
+    with st.expander("Usage by language"):
+        for row in rows:
+            st.progress(min(row["percent"] / 100, 1.0),
+                        text=f"{row['language']} · {row['bytes']:,} bytes · {row['percent']:.2f}%")
 
-    st.subheader("Safety check")
-    col1, col2 = st.columns(2)
-    with col1:
-        smoke = st.checkbox("Smoke or burning smell")
-        hot = st.checkbox("Device or battery is unusually hot")
-        swollen = st.checkbox("Battery looks swollen or damaged")
-        shock = st.checkbox("Someone received an electric shock")
-    with col2:
-        liquid = st.checkbox("Liquid entered the device")
-        exposed = st.checkbox("Exposed conductors are visible")
-        mains = st.checkbox("Mains voltage or energized equipment is involved")
 
-    submitted = st.form_submit_button("Run safe preliminary check", type="primary")
+if "source" not in s:
+    reset()
+    invalidate()
+    s.update(recent=[], identity=None, style=STYLES[0], url="")
+
+st.html("""<style>
+.block-container{max-width:1220px;padding-top:3rem}
+[data-testid="stMetricValue"]{font-variant-numeric:tabular-nums;font-weight:600}
+[data-testid="stForm"]{border:1px solid #8191a650;border-radius:14px}
+[data-testid="stBaseButton-primary"],button[kind="primary"]{background:#21834a;color:white;border:1px solid #31965b}
+.brand{font:600 12px monospace;letter-spacing:1.6px;color:#27ae80}
+</style>""")
+uri = setting("MONGODB_URI")
+with st.sidebar:
+    st.markdown("### :material/hub: RepoPilot AI")
+    if st.button("New Chat", use_container_width=True):
+        s.messages = []
+        s.problem = ""
+    if st.button("Clear Analysis", use_container_width=True):
+        reset()
+        s.url = ""
+    st.divider()
+    st.markdown("**Gemini connection**")
+    configured = (setting("GEMINI_API_KEY") or setting("GOOGLE_API_KEY") or "").strip()
+    if configured:
+        key = configured
+        st.caption("Managed by the app owner · shared quota")
+    else:
+        key = st.text_input("Gemini API key", type="password", key="api_input",
+                            on_change=invalidate, placeholder="Paste your key").strip()
+        st.link_button("Get a Gemini key ↗", "https://aistudio.google.com/apikey")
+
+    # Only a fingerprint is retained for validation of an owner-managed key.
+    fingerprint = hashlib.sha256(key.encode()).hexdigest() if key else ""
+    changed = fingerprint != s.get("validated_for")
+    if changed:
+        invalidate()
+        s.validated_for = fingerprint
+    retry = st.button("Reconnect" if configured else "Validate key",
+                      disabled=not key, use_container_width=True)
+    connected_now = False
+    if key and (changed or retry):
+        invalidate()
+        try:
+            with st.spinner("Checking available Gemini models…"):
+                s.models = validate_key(key, s.events.append)
+                connected_now = True
+        except AIError as exc:
+            s.key_error = str(exc)
+        except Exception:
+            s.key_error = "Could not connect to Gemini. Check the key and retry."
+    if s.models:
+        st.success(f"Gemini connected · {s.models[0]}")
+    elif s.key_error:
+        st.error(s.key_error)
+    else:
+        st.caption("GitHub is available. Add a Gemini key to enable chat and analysis.")
+    st.divider()
+    st.markdown("**Memory**")
+    if uri:
+        if s.identity:
+            st.caption("Atlas connected · preferences and recent repositories")
+            if st.button("Disconnect profile"):
+                s.identity, s.recent, s.style = None, [], STYLES[0]
+                reset()
+                st.rerun()
+        else:
+            with st.form("profile", clear_on_submit=True):
+                password = st.text_input("Private profile password", type="password",
+                                         help="Use a random 24+ character password. Reuse it to restore your profile.")
+                if st.form_submit_button("Open or create profile"):
+                    try:
+                        identity = profile_id(password)
+                        style, recent = load_profile(uri, identity)
+                        s.identity, s.style, s.recent = identity, style, recent
+                        reset()
+                        st.rerun()
+                    except MemoryErrorSafe as exc:
+                        st.warning(str(exc))
+    else:
+        st.caption("Session only · Atlas is optional")
+    st.selectbox("Answer style", STYLES, key="style", on_change=persist)
+    if s.recent:
+        st.markdown("**Recent repositories**")
+        for item in s.recent:
+            st.button(item, key="recent_" + item, on_click=use_recent, args=(item,),
+                      use_container_width=True)
+
+st.html('<div class="brand">◈ &nbsp; GITHUB &nbsp; / &nbsp; PUBLIC REPOSITORIES</div>')
+st.title("RepoPilot AI")
+st.caption("Explore a repository, understand its documentation and ask technical questions.")
+with st.form("repository"):
+    entry, action = st.columns([3, 1], vertical_alignment="bottom")
+    entry.text_input("GitHub repository URL", key="url", placeholder="https://github.com/pallets/flask")
+    submitted = action.form_submit_button("Analyze Repository", type="primary", use_container_width=True)
+
+def browser_fetch(repo):
+    """Public GETs from the visitor's browser, without cookies or API keys."""
+    component = st.components.v2.component(
+        "repopilot_public_fetch",
+        html='<button type="button">Load through my browser</button><div role="status"></div>',
+        css="button{font:inherit;background:#21834a;color:white;border:0;border-radius:8px;padding:10px 16px;cursor:pointer}div{margin-top:6px}",
+        js="""
+        export default function({parentElement, data, setTriggerValue}) {
+          const btn = parentElement.querySelector("button");
+          const status = parentElement.querySelector("div[role=status]");
+          btn.onclick = async () => {
+            btn.disabled = true;
+            const get = async (path, label) => {
+              status.textContent = "Reading " + label + "…";
+              const r = await fetch("https://api.github.com/repos/" + data.repo + path,
+                {credentials:"omit", redirect:"error", referrerPolicy:"no-referrer",
+                 signal: AbortSignal.timeout(20000)});
+              if (r.status === 404 && path === "/readme") return null;
+              if (!r.ok) {
+                const reset = Number(r.headers.get("x-ratelimit-reset"));
+                let msg = "GitHub returned " + r.status + " for " + label + ".";
+                if (r.headers.get("x-ratelimit-remaining") === "0" && reset)
+                  msg += " Retry after " + new Date(reset*1000).toLocaleString();
+                if (r.status === 404) msg += " Check the public repository URL.";
+                throw new Error(msg);
+              }
+              return await r.json();
+            };
+            try {
+              const info = await get("", "repository details");
+              if (info.private || info.visibility !== "public") throw new Error("Public repositories only.");
+              const languages = await get("/languages", "languages");
+              const readme = await get("/readme", "README");
+              status.textContent = "Preparing dashboard…";
+              setTriggerValue("snapshot", {info, languages, readme});
+            } catch (e) {
+              status.textContent = e.message + " Check the URL and connection or try again later.";
+              btn.disabled = false;
+            }
+          };
+        }
+        """,
+    )
+    return component(key="public_" + repo, data={"repo": repo},
+                     on_snapshot_change=lambda: None).snapshot
+
+
+def load_repository(repo, payload=None):
+    source = RepositoryTools(repo, s.events.append)
+    if payload is not None:
+        source.client.use_browser(payload)
+        s.events.append("Browser · received public GitHub responses")
+    progress = st.empty()
+    def report(event):
+        s.events.append(event)
+        progress.caption(event)
+    source.report = report
+    try:
+        source.collect()
+    finally:
+        source.report = s.events.append
+        progress.empty()
+    s.source = source
+    s.loaded_at = time.monotonic()
+    s.pending = None
+    s.problem = ""
+    s.recent = [repo] + [r for r in s.recent if r.lower() != repo.lower()][:9]
+    persist()
+    if s.models:
+        answer(SUMMARY)
+
 
 if submitted:
-    st.session_state.pop("draft", None)
-    deep = device_profile in DEEP_PROFILES
-    case = DiagnosticCase(
-        mode=mode,
-        category=category,
-        device_profile=device_profile,
-        profile=DiagnosticProfile.DEEP if deep else DiagnosticProfile.BASIC,
-        model=model.strip() or None,
-        symptoms=(Symptom(code=symptom_code, description=symptom_details or symptom_label),),
-        battery_swollen=swollen,
-        smoke_or_burning_smell=smoke,
-        unusually_hot=hot,
-        liquid_exposure=liquid,
-        shock_reported=shock,
-        exposed_conductor=exposed,
-        mains_voltage_involved=mains,
-    )
-    preliminary = diagnose(case).model_dump(mode="json")
-    if safety(case) and not preliminary["safety_findings"]:
-        preliminary["safety_findings"] = [dict(severity="stop",message="Possible hazard",action=safety(case))]
-    st.session_state["last_result"] = preliminary
-    st.session_state["last_case"] = case.model_dump(mode="json")
-
-if "last_result" in st.session_state and st.session_state.last_case["device_profile"] == device_profile.value:
-    result = st.session_state["last_result"]
-    case = st.session_state["last_case"]
-    st.divider()
-    st.subheader("Preliminary result")
-    st.caption(f"Case ID: {case['case_id']} · Mode: {case['mode']} · Profile: {case['device_profile']}")
-    if not case.get("model"):
-        st.warning("No exact model was entered. Model-specific guidance must wait until the model is confirmed.")
-    is_blocked = any(item["severity"] == "stop" for item in result["safety_findings"])
-    if is_blocked:
-        st.error("Stop work and follow the safety referral below.")
-        for finding in result["safety_findings"]:
-            st.markdown(f"**{finding['message']}**\n\n{finding['action']}")
-    elif result["hypotheses"]:
-        st.warning("These are unverified possibilities, not a confirmed fault.")
-        for item in result["hypotheses"]:
-            st.markdown(f"**{item['title']}** — {item['rationale']}")
-    else:
-        st.info("There is not enough information for even a preliminary rule-based hypothesis.")
-
-st.caption(
-    "Do not open energized equipment or perform mains measurements. This preview is not certified repair advice. "
-    "Manufacturer notes are manually curated. Confirm the model before use."
-)
-if "last_case" in st.session_state and st.session_state.last_case["device_profile"] == device_profile.value and not is_blocked:
-    if reference(device_profile, case["model"] or ""):
-        st.info(source.note)
-        st.caption(source.section)
-        if mode == UserMode.PROFESSIONAL and device_profile == DeviceProfile.LOW_VOLTAGE_DC_DC_CONVERTER:
-            if st.checkbox("My existing record matches the guide’s PWM test conditions"):
-                value = st.number_input("Recorded output (V)", value=None, format="%.3f")
-                if value is not None:
-                    st.write("Within documented range" if 3.227 <= value <= 3.427 else "Outside documented range. Request review.")
-    elif case["model"]:
-        st.warning("Model mismatch. No device-specific evidence available.")
-
-st.subheader("02   Repair or replace?")
-st.caption("Pakistan · Your quote in whole PKR. Leave unknown amounts blank. Enter 0 for waived fees.")
-with st.container(key="quote_" + device_profile.value):
-    left, right = st.columns(2)
-    observed = left.date_input("Quote date")
-    quantity = right.number_input("Part quantity", min_value=1, step=1)
-    amounts = [col.number_input(label, min_value=0, value=None, step=1, key=device_profile.value + label)
-               for col,label in zip(st.columns(4), ("Unit part price", "Labour", "Other fees", "Comparable replacement"))]
-    quote = Quote(observed, amounts[0], quantity, *amounts[1:])
-    total, delta = quote.compare()
-    if total is None:
-        st.info("Incomplete quote. Fill in parts, labour and fees to calculate a total.")
-    else:
-        st.metric("Quoted repair", f"PKR {total:,}")
-        if delta is not None:
-            st.write(f"Replacement minus repair = PKR {delta:,}. A positive difference means repair costs less.")
-        st.caption("Compare warranty, downtime and expected life before deciding.")
-
-db = History()
-state = st.session_state
-if "vault" not in state:
-    state.vault = secrets.token_urlsafe(32)
-with st.sidebar:
-    st.header("Diagnostic history")
-    st.caption("Save this private key before closing the tab. Anyone with it can access your saved cases on this computer.")
-    if st.checkbox("Reveal key to copy privately"):
-        st.code(state.vault, language=None)
-    restore = st.text_input("Previous recovery key", type="password")
-    if st.button("Restore history"):
-        if len(restore) >= 32 and db.list(restore):
-            state.vault = restore
-            state.pop("draft", None)
-            st.rerun()
-        else:
-            st.error("No saved cases found.")
-    saved = db.list(state.vault)
-    labels = {f"{r['Model']} | {r['Generated UTC'][:10]} | {r['Case'][:8]}":r["Case"] for r in saved}
-    chosen = st.selectbox("Reopen a passport", ["Current"] + list(labels))
-    if chosen != "Current":
-        st.info("Viewing a saved passport below. Select Current to generate a new passport.")
-    selected = labels.get(chosen,"Current")
-    if selected != "Current" and st.button("Delete selected case"):
-        db.delete(state.vault, selected)
-        state.pop("draft", None)
-        st.rerun()
-
-if selected != "Current":
-    report = next(r for r in saved if r["Case"] == selected)
-else:
-    report = None
-    if "last_case" in state and state.last_case["device_profile"] == device_profile.value:
-        active = DiagnosticCase.model_validate(state.last_case)
-        st.subheader("03   Digital Repair Passport")
-        st.caption("Uses the last submitted check and current quote. Submit again to change symptoms.")
-        pairs = []
-        manual = photo = None
-        observation = outcome = ""
-        if not is_blocked:
-            manual = st.file_uploader("Exact model manual (PDF)", type=["pdf"], key="m"+device_profile.value)
-            photo = st.file_uploader("Photo for file validation only", type=["jpeg","jpg","png"])
-            observation = st.text_input("Previous observations or readings with units")
-            outcome = st.text_input("Reported repair outcome", "Unresolved")
-            if active.mode == UserMode.PROFESSIONAL:
-                with st.expander("Compare component attributes"):
-                    for attr in ["Function","Operating range","Absolute ratings","Pinout","Package","Thermal limits","Tolerance"]:
-                        left,right = st.columns(2)
-                        pairs.append((left.text_input("Original "+attr).strip(),right.text_input("Candidate "+attr).strip()))
-        if st.button("Generate passport"):
-            state.pop("draft", None)
-            try:
-                state.draft = orchestrate(active,quote,manual.getvalue() if manual else None,
-                    photo.getvalue() if photo else None,pairs,"\n".join(filter(None,[guided,observation])),outcome)
-            except Exception:
-                st.error("Could not process this case. Check file formats and limits or retry without uploads.")
-        if state.get("draft",{}).get("Case") == active.case_id:
-            report = state.draft
-            if not any(r["Case"] == active.case_id for r in saved):
-                st.caption("Saving retains this snapshot including matched excerpts. Original uploads are excluded.")
-                if st.button("Save to history"):
-                    db.save(state.vault, report)
-                    st.rerun()
-if report:
-    preview(report)
-    st.download_button("Download HTML", passport(report).encode(), "passport.html", "text/html")
+    previous = s.source
+    reset()
     try:
-        st.download_button("Download PDF", pdf(report), "passport.pdf", "application/pdf")
+        repo = parse_repo(s.url)
+        if (previous and previous.client.repo.lower() == repo.lower()
+                and time.monotonic() - s.get("loaded_at", 0) < 600):
+            s.source = RepositoryTools(repo, s.events.append)
+            s.source.results = previous.results
+            s.events.append("Session cache · reused repository data under 10 minutes old")
+            if s.models:
+                answer(SUMMARY)
+        else:
+            load_repository(repo)
+    except GitHubLimit as exc:
+        s.pending = repo
+        s.problem = str(exc)
+    except GitHubError as exc:
+        s.problem = str(exc)
     except Exception:
-        st.warning("PDF unavailable. Use HTML instead.")
+        s.problem = "Unable to load repository data. Check your connection and retry."
+    st.rerun()
+
+if connected_now and s.source and not s.summary and not submitted:
+    answer(SUMMARY)
+
+if s.get("pending"):
+    st.warning(s.problem or "The server has reached GitHub's anonymous limit.")
+    st.caption(f"Fetch {s.pending} directly from GitHub using your browser's anonymous quota. "
+               "The public results return to this app for analysis. No GitHub key is used.")
+    if hasattr(st.components, "v2"):
+        payload = browser_fetch(s.pending)
+        if payload:
+            try:
+                load_repository(s.pending, payload)
+                st.rerun()
+            except GitHubError as exc:
+                st.error(str(exc))
+    else:
+        st.info("Update Streamlit to 1.53 or later to enable browser loading.")
+elif s.problem:
+    st.error(s.problem)
+
+if s.source:
+    data = s.source.results
+    info = data["Repository Info"]
+    doc = data["README Reader"]
+    url = "https://github.com/" + s.source.client.repo
+    title, link = st.columns([4, 1])
+    title.subheader(f"{info['owner']} / {info['name']}")
+    link.link_button("View on GitHub ↗", url)
+    if info["description"]:
+        st.text(info["description"])
+    for col, label, value in zip(st.columns(3), ["Stars", "Forks", "Open issues + PRs"],
+                                [info["stars"], info["forks"], info["open_issues_and_prs"]]):
+        col.container(border=True).metric(label, f"{value:,}")
+
+main, side = st.columns([1.85, 1])
+with side:
+    if s.source:
+        with st.container(border=True):
+            st.subheader("Languages")
+            st.caption("Share of bytes measured by GitHub")
+            chart(data["Language Analyzer"])
+    with st.container(border=True):
+        st.subheader("Agent Activity")
+        if not s.events:
+            st.caption("Tool executions will appear here.")
+        for event in reversed(s.events[-14:]):
+            st.caption(event)
+    if s.source:
+        with st.expander("README source"):
+            st.caption(doc["status"])
+            st.code(doc["text"], language=None)
+            st.link_button("Open README ↗", url + "#readme")
+
+with main:
+    if not s.source:
+        with st.container(border=True):
+            st.subheader("Start with a public repository")
+            st.write("Paste a GitHub URL above or choose an example, then select **Analyze Repository**.")
+            for col, repo in zip(st.columns(2), ["pallets/flask", "fastapi/fastapi"]):
+                col.button(repo, on_click=use_recent, args=(repo,), use_container_width=True)
+            st.divider()
+            st.markdown("**What can I ask?**")
+            st.caption("How do I run the project locally?  ·  Which components does the README describe?")
+    else:
+        with st.container(border=True):
+            st.subheader("Repository brief")
+            if doc["status"] != "Complete":
+                st.warning(doc["status"])
+            if s.summary:
+                show_text(s.summary)
+            elif s.models:
+                if st.button("Generate README summary and technical explanation"):
+                    answer(SUMMARY)
+                    st.rerun()
+            else:
+                st.info("GitHub data loaded. " + ("Check the Gemini connection in the sidebar." if key else "Enter a Gemini key in the sidebar to enable AI analysis and chat."))
+            st.caption("Evidence includes metadata, languages and up to 32,000 README characters. Source files are excluded.")
+        st.subheader("Ask RepoPilot")
+        for message in s.messages:
+            with st.chat_message(message["role"]):
+                if message["role"] == "user":
+                    st.text(message["content"])
+                else:
+                    show_text(message["content"])
+
+hint = "Analyze a public repository first"
+if s.source:
+    hint = "Ask about setup, architecture or usage…" if s.models else "Connect Gemini in the sidebar to enable chat"
+question = st.chat_input(hint, max_chars=2000, disabled=not (s.source and s.models))
+if question and question.strip() and s.source and s.models:
+    with main:
+        with st.chat_message("user"):
+            st.text(question)
+        with st.chat_message("assistant"):
+            answer(question.strip())
+    st.rerun()
